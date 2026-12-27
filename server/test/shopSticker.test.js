@@ -18,7 +18,9 @@ const tmp = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'iqmobile-sti
 process.env.DB_PATH = path.join(tmp, 'test.db');
 process.env.JWT_SECRET = 'test-secret';
 
-const { db } = await import('../src/db.js');
+const { db, setSettingValue } = await import('../src/db.js');
+// Closed by default since 27 Dec 2026; the rules below apply when it is open.
+setSettingValue('sticker_requests_open', '1');
 const {
   createStickerRequest, stickerStatus, advanceSticker,
   submitStickerProof, decideStickerProof,
@@ -252,4 +254,29 @@ test('the offer is for registered shops: a shop under review, or an individual, 
   shop(902);
   db.prepare("UPDATE users SET seller_type='individual' WHERE id=902").run();
   assert.equal(stickerStatus(902), null);
+});
+
+// ── closed ─────────────────────────────────────────────────────────────
+test('closed by default: no offer and no new request, but a promise is kept', () => {
+  db.prepare("DELETE FROM app_settings WHERE key='sticker_requests_open'").run();
+  try {
+    const fresh = shop(9001);
+    assert.equal(stickerStatus(fresh), null);
+    assert.deepEqual(createStickerRequest(fresh, {}), { error: 'requests_closed', status: 403 });
+
+    setSettingValue('sticker_requests_open', '1');
+    const waiting = shop(9002);
+    createStickerRequest(waiting, {});
+    const arrived = shop(9003);
+    shippedRequest(arrived);
+    const refused = shop(9004);
+    advanceSticker(createStickerRequest(refused, {}).id, 'reject', 1);
+    setSettingValue('sticker_requests_open', '0');
+
+    assert.equal(stickerStatus(waiting).open.status, 'pending');
+    assert.equal(stickerStatus(waiting).can_request, false);
+    assert.equal(stickerStatus(arrived).reward.can_submit, true);
+    assert.equal(stickerStatus(arrived).reason, 'requests_closed');
+    assert.equal(stickerStatus(refused), null);
+  } finally { setSettingValue('sticker_requests_open', '1'); }
 });

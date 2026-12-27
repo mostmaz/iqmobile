@@ -17,6 +17,7 @@ import { Header, Input } from '../../components/ui';
 import { Shops, type ShopStickerStatus } from '../../api/endpoints';
 import { uploadStickerProof, fullImageUrl } from '../../api/upload';
 import { launchLibrary } from '../../lib/imagePicker';
+import { LoadFailed } from '../../components/LoadFailed';
 import { theme, fonts, radius, FONT_SCALE_TIGHT, shadowSoft } from '../../theme';
 
 const AR_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
@@ -37,9 +38,11 @@ export default function StickerScreen({ navigation }: any) {
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
 
-  const { data: status, isLoading } = useQuery({
+  // Null when the server is not offering stickers to this shop. Resolved, not
+  // thrown, to agree with the other two readers of this key.
+  const { data: status, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ['shop-sticker'],
-    queryFn: () => Shops.sticker(),
+    queryFn: () => Shops.sticker().catch((e) => { if (e?.message === 'not_a_shop') return null; throw e; }),
   });
 
   const open = status?.open ?? null;
@@ -62,8 +65,9 @@ export default function StickerScreen({ navigation }: any) {
       // The server owns the rules; say which one was hit.
       const msg = e?.data?.error === 'request_pending' ? 'عندك طلب ملصق مفتوح أصلاً.'
         : e?.data?.error === 'address_required' ? 'اكتب عنوان أوضح — المنطقة والشارع.'
-          : e?.data?.error === 'not_a_shop' ? 'هذي الخدمة للمتاجر فقط.'
-            : 'تعذّر إرسال الطلب، حاول مرة ثانية.';
+          : e?.data?.error === 'requests_closed' ? 'طلب الملصقات متوقف حالياً.'
+            : e?.data?.error === 'not_a_shop' ? 'هذي الخدمة للمتاجر فقط.'
+              : 'تعذّر إرسال الطلب، حاول مرة ثانية.';
       Alert.alert('ما انرسل', msg);
     } finally {
       setSending(false);
@@ -115,7 +119,15 @@ export default function StickerScreen({ navigation }: any) {
     return (
       <View style={{ flex: 1, backgroundColor: theme.bg }}>
         <Header title="ملصق QR لمتجرك" onBack={() => navigation.goBack()} />
-        <View style={{ paddingTop: 40 }}><ActivityIndicator color={theme.accent} /></View>
+        {isLoading ? (
+          <View style={{ paddingTop: 40 }}><ActivityIndicator color={theme.accent} /></View>
+        ) : error ? (
+          <LoadFailed error={error} onRetry={() => refetch()} retrying={isFetching} />
+        ) : (
+          <Text style={{ fontFamily: fonts.ar, fontSize: 14, color: theme.subtle, textAlign: 'center', padding: 40 }}>
+            طلب الملصقات متوقف حالياً.
+          </Text>
+        )}
       </View>
     );
   }
@@ -270,7 +282,7 @@ export default function StickerScreen({ navigation }: any) {
               />
             </View>
           </View>
-        ) : (
+        ) : status.can_request ? (
           <View style={{
             backgroundColor: theme.surface, borderRadius: radius.xxl, borderWidth: 1,
             borderColor: theme.line, padding: 14, marginTop: 12, ...shadowSoft,
@@ -364,7 +376,7 @@ export default function StickerScreen({ navigation }: any) {
               ما تدفع شي — لا كلفة طباعة ولا توصيل · نراجع الطلب خلال ٢٤ ساعة
             </Text>
           </View>
-        )}
+        ) : null}
 
         {/* Proof already sent: show it back, so "did it go through?" has an
             answer that is not another support message. */}

@@ -11,7 +11,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { theme, fonts, radius, shadowAccent, FONT_SCALE_TIGHT } from '../../theme';
 import { Header, Btn, fmtIQD } from '../../components/ui';
 import { IconBell, IconPin, IconShield, IconID, IconClose, IconChevronLeft, IconTag, IconBookmark, IconStore, IconSpark, IconSearch, IconBox, IconChat, IconStar } from '../../components/icons';
-import { Auth, Listings, Wallet } from '../../api/endpoints';
+import { Auth, Listings, Shops, Wallet } from '../../api/endpoints';
 import { uploadProfileImage, fullImageUrl } from '../../api/upload';
 import { compressForAvatar } from '../../lib/imageCompress';
 import { useTabBarClearance } from '../../lib/tabBarClearance';
@@ -49,6 +49,14 @@ export default function ProfileScreen({ navigation }: any) {
   // conditional call cannot.
   const { data: wallet } = useQuery({
     queryKey: ['wallet'], queryFn: () => Wallet.get(), enabled: SHOW_PROMOTE && !!user,
+  });
+  // Same query as the home card. Null means the server is not offering
+  // stickers to this shop, and then there is no row to a page with nothing on it.
+  const { data: sticker } = useQuery({
+    queryKey: ['shop-sticker'],
+    queryFn: () => Shops.sticker().catch(() => null),
+    enabled: user?.seller_type === 'shop' && ((user as any).shop_status ?? 'approved') === 'approved',
+    staleTime: 5 * 60 * 1000,
   });
 
   // Logged-out state. Happens after explicit logout if the user cancels the
@@ -114,9 +122,7 @@ export default function ProfileScreen({ navigation }: any) {
         { Icon: IconTag, label: ar.profile.listings, value: stats.listings ? String(stats.listings) : undefined, onPress: () => navigation.navigate('MyListings') },
         { Icon: IconStore, label: user.seller_type === 'shop' ? ar.profile.shopManage : ar.profile.shopRegister, onPress: () => navigation.navigate('ShopRegister') },
         { Icon: IconSpark, label: ar.profile.advertise, onPress: () => navigation.navigate('Advertise') },
-        // Registered shops only: an individual seller has no window to put a
-        // sticker in, and a shop still under review has no shop page yet.
-        ...(user.seller_type === 'shop' && ((user as any).shop_status ?? 'approved') === 'approved'
+        ...(sticker
           ? [{ Icon: IconStore, label: 'ملصق QR للمتجر', onPress: () => navigation.navigate('Sticker') }]
           : []),
         ...(SHOW_PROMOTE ? [{ Icon: IconSpark, label: ar.profile.wallet, value: `${fmtIQD(wallet?.balance ?? 0)} د.ع`, onPress: () => navigation.navigate('Wallet') }] : []),

@@ -12,7 +12,7 @@
 //     new column here, not a second flow.
 //   - generate the artwork. That is stickerPage.js, served from the public
 //     web page, so the operator and the shop print the very same file.
-import { db } from './db.js';
+import { db, getSetting } from './db.js';
 import { audit } from './auditLog.js';
 import { pushToAdmins } from './adminPush.js';
 import { notify } from './notify.js';
@@ -33,6 +33,18 @@ export const MAX_QTY = 5;
 export const OPEN_STATUSES = ['pending', 'printing'];
 
 export const STICKER_STATUSES = ['pending', 'printing', 'shipped', 'rejected'];
+
+/**
+ * New requests are CLOSED (owner's call, 27 Dec 2026). Set
+ * app_settings.sticker_requests_open to '1' to take them again; no release
+ * or deploy needed.
+ *
+ * Closed means no new asks. A shop we already owe a sticker still follows
+ * its request and can still claim the free week it was promised.
+ */
+export function stickerRequestsOpen() {
+  return getSetting('sticker_requests_open') === '1';
+}
 
 /** Where the printable artwork for a shop lives, for operator and shop alike. */
 export function stickerPageUrl(shopId) {
@@ -124,13 +136,19 @@ export function stickerStatus(shopId) {
     'SELECT * FROM shop_sticker_requests WHERE shop_id=? ORDER BY created_at DESC LIMIT 1',
   ).get(shopId);
 
+  // Null reads as "no such offer": the app drops its home card. Anyone with
+  // something still running — a sticker on its way, one that arrived and has
+  // not been claimed, a photo being checked — keeps the page.
+  const unfinished = !!open || (last?.status === 'shipped' && last.proof_status !== 'granted');
+  if (!stickerRequestsOpen() && !unfinished) return null;
+
   const listings = activeListingCount(u.id);
   const featuredUntil = u.shop_featured_until && u.shop_featured_until > Date.now()
     ? u.shop_featured_until : null;
 
   return {
-    can_request: !open,
-    reason: open ? 'request_open' : null,
+    can_request: !open && stickerRequestsOpen(),
+    reason: open ? 'request_open' : stickerRequestsOpen() ? null : 'requests_closed',
     open: rowOut(open),
     last: rowOut(last),
     shop: {
@@ -166,6 +184,7 @@ export function stickerStatus(shopId) {
 export function createStickerRequest(shopId, body = {}, actorKind = 'shop') {
   const u = db.prepare('SELECT * FROM users WHERE id=?').get(shopId);
   if (!u || u.seller_type !== 'shop') return { error: 'not_a_shop', status: 404 };
+  if (!stickerRequestsOpen()) return { error: 'requests_closed', status: 403 };
 
   const open = db.prepare(
     `SELECT id FROM shop_sticker_requests

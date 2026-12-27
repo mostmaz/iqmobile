@@ -828,7 +828,7 @@ export interface ShopStickerRequest {
 
 export interface ShopStickerStatus {
   can_request: boolean;
-  reason: 'request_open' | null;
+  reason: 'request_open' | 'requests_closed' | null;
   open: ShopStickerRequest | null;
   last: ShopStickerRequest | null;
   shop: { name: string; governorate: string; address: string; phone: string };
