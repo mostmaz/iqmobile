@@ -2697,7 +2697,8 @@ r.post('/whatsapp/connect', requireAdmin, async (req, res) => {
     unlinkBot();
     audit('admin', req.admin?.id ?? null, 'whatsapp.relink', { kind: 'system', id: 0 }, {});
   }
-  await startBot();
+  // The operator asked, so do not sit out the retry wait.
+  await startBot({ force: true });
   res.json(botStatus());
 });
 

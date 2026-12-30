@@ -53,10 +53,22 @@ type Settings = {
 type Status = {
   connection: string;
   linked: boolean;
+  linkable: boolean;
   qr_available: boolean;
   qr_svg: string | null;
   auth_dir_exists: boolean;
   last_error: string | null;
+  failures: number;
+  next_retry_at: number | null;
+  last_linked_at: number | null;
+  wa_version: string | null;
+};
+
+// Only the reasons worth telling apart; anything else is a dropped line.
+const REASON_AR: Record<string, string> = {
+  closed_405: 'واتساب رفض إصدار البرنامج لأنه قديم — لازم تحديث بالخادم',
+  closed_403: 'واتساب رفض الرقم — افتح واتساب بالهاتف وتأكد من الحساب',
+  closed_440: 'الجلسة مفتوحة بمكان ثاني',
 };
 
 const CONNECTION_AR: Record<string, string> = {
@@ -140,13 +152,26 @@ export function WhatsAppPage() {
           {st?.last_error ? <span className="muted" style={{ fontSize: 12 }}>({st.last_error})</span> : null}
           <span style={{ marginInlineStart: 'auto', display: 'flex', gap: 8 }}>
             {!st?.linked ? (
-              <button className="primary" disabled={busy} onClick={connect}>ابدأ الربط</button>
+              <button className="primary" disabled={busy} onClick={connect}>
+                {st?.linkable ? 'أعد المحاولة الآن' : 'ابدأ الربط'}
+              </button>
             ) : null}
             {st?.auth_dir_exists ? (
               <button className="danger" disabled={busy} onClick={unlink}>إلغاء الربط</button>
             ) : null}
           </span>
         </div>
+        {/* Down for a month in December 2026 with nothing here but
+            "retrying": say since when, why, and when it tries next. */}
+        {st && !st.linked && (st.failures > 0 || st.last_linked_at) ? (
+          <div style={{ marginTop: 10, padding: 10, borderRadius: 8, background: 'rgba(217,88,58,0.14)', fontSize: 13, lineHeight: 1.9 }}>
+            ⚠️ التذكيرات متوقفة.
+            {st.last_error && REASON_AR[st.last_error] ? <> {REASON_AR[st.last_error]}.</> : null}
+            {st.last_linked_at ? <> آخر مرة كان مربوط: <b dir="ltr">{when(st.last_linked_at)}</b>.</> : null}
+            {st.failures > 0 ? <> محاولات فاشلة متتالية: <b>{st.failures}</b>.</> : null}
+            {st.next_retry_at ? <> المحاولة الجاية: <b dir="ltr">{when(st.next_retry_at)}</b>.</> : null}
+          </div>
+        ) : null}
       </div>
 
       {st?.linked ? (
@@ -256,6 +281,11 @@ export function WhatsAppPage() {
               reminder existed. */}
           <OutcomesCard oc={oc} />
         </>
+      ) : st?.linkable && !st.qr_svg ? (
+        <div className="card" style={{ marginTop: 12, fontSize: 14, lineHeight: 1.9 }}>
+          الجلسة محفوظة على الخادم — ما تحتاج تمسح كود. يرجع يتصل لحاله،
+          أو اضغط «أعد المحاولة الآن». لا تضغط «إلغاء الربط» لأنه يمسح الجلسة.
+        </div>
       ) : (
         <div className="card" style={{ marginTop: 12 }}>
           <ol style={{ fontSize: 14, lineHeight: 2, paddingInlineStart: 20, margin: '0 0 12px' }}>

@@ -27,6 +27,22 @@
 // files. Linking is a one-time QR scan from the phone that owns the number
 // (Settings → Linked devices), via GET /admin/whatsapp/qr.
 //
+// ── Staying connected ───────────────────────────────────────────────────
+//
+// WhatsApp refuses a client whose version it has retired: 405, on every
+// attempt, with a perfectly good session. The library ships with a version
+// baked in, so every release stops working some months after it is published.
+// It happened on 1 Dec 2026: 7.0.0-rc14's version was retired, the bot
+// retried every few seconds for a month, and nobody was told. So:
+//
+//   • the built-in version is used first (it is the one the library was
+//     tested with), and a 405 switches to the version WhatsApp Web itself is
+//     serving today;
+//   • one socket and one retry timer at a time, and the wait grows — see
+//     retryDelayMs;
+//   • how long it has been down, and when it tries next, is in botStatus()
+//     for the dashboard.
+//
 // Baileys is imported dynamically so a server whose node_modules predate
 // this file still boots — the whole feature simply reports itself
 // unavailable rather than taking the API down with it.
@@ -44,8 +60,51 @@ const AUTH_DIR = process.env.WHATSAPP_AUTH_DIR || path.resolve('./data/wa-auth')
 const LOGGED_OUT_MARK = path.join(AUTH_DIR, 'LOGGED_OUT');
 const markedLoggedOut = () => { try { return fs.existsSync(LOGGED_OUT_MARK); } catch { return false; } };
 
+// When the session was last known to be up. On disk, because every deploy
+// restarts the process, and "down since the last deploy" hides a month.
+const LAST_LINKED_MARK = path.join(AUTH_DIR, 'LAST_LINKED');
+function readLastLinked() {
+  try { return Date.parse(fs.readFileSync(LAST_LINKED_MARK, 'utf8')) || null; } catch { return null; }
+}
+function noteLinked() {
+  try { fs.writeFileSync(LAST_LINKED_MARK, new Date().toISOString()); } catch { /* best effort */ }
+}
+
+const SEC = 1000;
+const MIN = 60 * SEC;
+// A dropped line: usually back at once, so start short.
+const DROP_DELAYS = [15 * SEC, 30 * SEC, MIN, 2 * MIN, 5 * MIN, 10 * MIN, 30 * MIN, 60 * MIN];
+// WhatsApp answered, and the answer was no. Asking again soon changes
+// nothing and looks like a robot.
+const REFUSED_DELAYS = [5 * MIN, 15 * MIN, 60 * MIN, 180 * MIN, 360 * MIN];
+const VERSION_REFUSED = 405;
+const RESTART_REQUIRED = 515;   // normal, right after a QR is scanned
+// 403 account refused, 405 version retired, 411 not multi-device, 440 the
+// session is open somewhere else.
+const REFUSALS = new Set([403, VERSION_REFUSED, 411, 440]);
+// A connection that lasted less than this did not really recover.
+const STABLE_MS = MIN;
+
+/** How long to wait after the nth failure in a row (n from 1). */
+export function retryDelayMs(code, failures) {
+  const steps = REFUSALS.has(code) ? REFUSED_DELAYS : DROP_DELAYS;
+  return steps[Math.min(Math.max(failures, 1), steps.length) - 1];
+}
+
+let loadBaileys = () => import('@whiskeysockets/baileys');
+/** Exposed for tests, which must never open a real WhatsApp connection. */
+export function _setBaileysForTest(lib) { loadBaileys = async () => lib; }
+
 let sock = null;
 let starting = null;
+let generation = 0;       // bumped by unlinkBot, so the old session's events are ignored
+let retryTimer = null;
+let nextRetryAt = null;
+let failures = 0;         // in a row, since the last connection that held
+let openedAt = 0;
+let useLiveVersion = false;  // the built-in version was refused in this process
+let liveVersion = null;      // the last one fetched, for when a later fetch fails
+let waVersion = null;
 let lastQr = null;        // the pairing string, until it is scanned or expires
 let lastQrAt = 0;
 let connection = markedLoggedOut() ? 'logged_out' : 'idle';  // idle | connecting | open | close | logged_out | unavailable
@@ -91,6 +150,10 @@ export function botStatus() {
     qr_available: !!lastQr && Date.now() - lastQrAt < 60_000,
     auth_dir_exists: fs.existsSync(AUTH_DIR),
     last_error: lastError,
+    failures: connection === 'open' ? 0 : failures,
+    next_retry_at: nextRetryAt,
+    last_linked_at: connection === 'open' ? Date.now() : readLastLinked(),
+    wa_version: waVersion,
   };
 }
 
@@ -100,28 +163,95 @@ export function botQr() {
   return lastQr;
 }
 
+function cancelRetry() {
+  clearTimeout(retryTimer);
+  retryTimer = null;
+  nextRetryAt = null;
+}
+
+function scheduleRetry(delay) {
+  cancelRetry();
+  nextRetryAt = Date.now() + delay;
+  retryTimer = setTimeout(() => { cancelRetry(); startBot().catch(() => {}); }, delay);
+  retryTimer.unref?.();
+}
+
+const inWords = (ms) => (ms < MIN ? `${Math.round(ms / SEC)}s` : `${Math.round(ms / MIN)} min`);
+
+/** Decide what a closed connection means, and when to try again. */
+function onClosed(code, loggedOutCode) {
+  const heldFor = openedAt ? Date.now() - openedAt : 0;
+  if (openedAt) noteLinked();
+  if (heldFor >= STABLE_MS) failures = 0;
+  openedAt = 0;
+  sock = null;
+
+  if (code === loggedOutCode) {
+    lastError = connection = 'logged_out';
+    console.warn('[whatsapp-bot] connection closed:', lastError);
+    try { fs.writeFileSync(LOGGED_OUT_MARK, new Date().toISOString()); } catch { /* best effort */ }
+    console.error('[whatsapp-bot] LOGGED OUT — reminders paused until the number is re-linked from the dashboard');
+    // No retry: repeating a logged-out session forever is how a number gets
+    // flagged.
+    return;
+  }
+
+  connection = 'close';
+  if (code === RESTART_REQUIRED) { scheduleRetry(SEC); return; }
+
+  lastError = `closed_${code ?? 'unknown'}`;
+  if (code === VERSION_REFUSED && !useLiveVersion) {
+    useLiveVersion = true;
+    console.warn(`[whatsapp-bot] connection closed: ${lastError} — WhatsApp no longer accepts version ${waVersion}; trying the current one`);
+    scheduleRetry(DROP_DELAYS[0]);
+    return;
+  }
+  failures += 1;
+  const delay = retryDelayMs(code, failures);
+  scheduleRetry(delay);
+  console.warn(`[whatsapp-bot] connection closed: ${lastError} — failure ${failures} in a row, next try in ${inWords(delay)}`);
+}
+
 /**
- * Connect, or return the live socket.
+ * Connect, or return the socket there already is.
+ *
+ * While waiting out a retry this does nothing: the sweep calls it every
+ * fifteen minutes, and a caller that could cut the wait short is how one
+ * retry loop became five. `force` is the operator pressing the button.
  *
  * Never throws: a WhatsApp session that cannot come up must not be able to
  * fail a request or a sweep.
  */
-export async function startBot() {
-  if (sock && connection === 'open') return sock;
+export async function startBot({ force = false } = {}) {
+  if (sock) return sock;   // open, or still connecting: never a second one
   if (starting) return starting;
   // Logged out: do not knock on WhatsApp's door with dead credentials.
   // Re-linking (unlinkBot, then this) is the only way back.
   if (markedLoggedOut()) { connection = 'logged_out'; lastError = 'logged_out'; return null; }
+  if (retryTimer && !force) return null;
+  cancelRetry();
 
-  starting = (async () => {
+  const mine = generation;
+  const run = (async () => {
     try {
-      const baileys = await import('@whiskeysockets/baileys');
+      const baileys = await loadBaileys();
       const makeWASocket = baileys.default || baileys.makeWASocket;
       const { useMultiFileAuthState, DisconnectReason } = baileys;
 
+      let version = baileys.DEFAULT_CONNECTION_CONFIG?.version;
+      if (useLiveVersion) {
+        const live = await baileys.fetchLatestWaWebVersion({ signal: AbortSignal.timeout(10 * SEC) });
+        if (live.isLatest) liveVersion = live.version;
+        version = liveVersion || version;
+        if (!live.isLatest) console.warn('[whatsapp-bot] could not fetch the current WhatsApp version:', String(live.error?.message || live.error).slice(0, 160));
+      }
+
+      if (mine !== generation) return null;   // unlinked while loading
       fs.mkdirSync(AUTH_DIR, { recursive: true });
       const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+      if (mine !== generation) return null;
 
+      waVersion = version ? version.join('.') : null;
       connection = 'connecting';
       const s = makeWASocket({
         auth: state,
@@ -131,49 +261,54 @@ export async function startBot() {
         browser: ['iQ Mobile', 'Chrome', '1.0.0'],
         syncFullHistory: false,
         markOnlineOnConnect: false,
+        ...(useLiveVersion ? { version } : {}),
       });
+      sock = s;
 
-      s.ev.on('creds.update', saveCreds);
+      // Not tied to `sock`: keys that change as a connection closes still
+      // have to be saved. Only an unlinked session's must not come back.
+      s.ev.on('creds.update', () => (mine === generation ? saveCreds() : undefined));
       s.ev.on('connection.update', (u) => {
+        if (sock !== s) return;   // unlinked, or already closed
         if (u.qr) { lastQr = u.qr; lastQrAt = Date.now(); }
-        if (u.connection) connection = u.connection;
-        if (u.connection === 'open') { lastQr = null; lastError = null; console.log('[whatsapp-bot] linked'); }
+        if (u.connection === 'connecting') connection = 'connecting';
+        if (u.connection === 'open') {
+          connection = 'open';
+          openedAt = Date.now();
+          lastQr = null;
+          lastError = null;
+          noteLinked();
+          console.log('[whatsapp-bot] linked');
+        }
         if (u.connection === 'close') {
-          const code = u.lastDisconnect?.error?.output?.statusCode;
-          const loggedOut = code === DisconnectReason?.loggedOut;
-          lastError = loggedOut ? 'logged_out' : `closed_${code ?? 'unknown'}`;
-          connection = loggedOut ? 'logged_out' : 'close';
-          sock = null;
-          console.warn('[whatsapp-bot] connection closed:', lastError);
-          if (loggedOut) {
-            try { fs.writeFileSync(LOGGED_OUT_MARK, new Date().toISOString()); } catch { /* best effort */ }
-            console.error('[whatsapp-bot] LOGGED OUT — reminders paused until the number is re-linked from the dashboard');
-          }
-          // Reconnect unless the phone unlinked us — retrying a logged-out
-          // session forever is how a number gets flagged.
-          if (!loggedOut) setTimeout(() => { startBot().catch(() => {}); }, 15_000);
+          onClosed(u.lastDisconnect?.error?.output?.statusCode, DisconnectReason?.loggedOut);
         }
       });
-
-      sock = s;
       return s;
     } catch (e) {
+      if (mine !== generation) return null;
       connection = 'unavailable';
       lastError = String(e?.message || e).slice(0, 200);
       console.error('[whatsapp-bot] start failed:', lastError);
       return null;
     } finally {
-      starting = null;
+      if (starting === run) starting = null;
     }
   })();
-
-  return starting;
+  starting = run;
+  return run;
 }
 
 /** Wipe the session so a different number (or a re-scan) can link. */
 export function unlinkBot() {
-  try { sock?.end?.(undefined); } catch { /* already gone */ }
-  sock = null;
+  generation += 1;
+  cancelRetry();
+  const old = sock;
+  sock = null;       // first, so the close it is about to report is ignored
+  starting = null;
+  try { old?.end?.(undefined); } catch { /* already gone */ }
+  failures = 0;
+  openedAt = 0;
   connection = 'idle';
   lastError = null;
   lastQr = null;
@@ -187,6 +322,8 @@ async function waitOpen(ms = 20_000) {
   while (Date.now() < until) {
     if (sock && connection === 'open') return true;
     if (connection === 'logged_out' || connection === 'unavailable') return false;
+    // Waiting out a refusal: it will not open within this send.
+    if (nextRetryAt && nextRetryAt > until) return false;
     await new Promise((r) => setTimeout(r, 500));
   }
   return false;
