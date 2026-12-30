@@ -20,7 +20,8 @@
 // "603 means 603,000" shorthand (numbers < 10,000 are ×1000).
 
 import * as XLSX from 'xlsx';
-import { db, now, getSetting } from './db.js';
+import { db, now } from './db.js';
+import { ttlMsFor } from './listingTtl.js';
 import { houseShopId } from './storefrontCard.js';
 import { toCondition } from './conditions.js';
 
@@ -132,7 +133,7 @@ export function planImport(rows, { pricesOnly = false, shopId: shopIdArg } = {})
 
 export function applyImport(plan, shopId) {
   const t = now();
-  const TTL_MS = (Number(getSetting('listing_ttl_days')) || 30) * 24 * 60 * 60 * 1000;
+  const TTL_MS = ttlMsFor(shopId);
   const upd = db.prepare(
     'UPDATE phone_listings SET asking_price=?, price_on_request=0, updated_at=? WHERE id=?',
   );

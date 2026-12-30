@@ -13,7 +13,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import { db, now, getSetting } from '../db.js';
+import { db, now } from '../db.js';
+import { ttlMsFor } from '../listingTtl.js';
 import { authLimiter, uploadLimiter } from '../limits.js';
 import { notify } from '../notify.js';
 import { applyStatusToStock } from '../stock.js';
@@ -373,7 +374,7 @@ r.post('/shop-admin/listings', requireShopAdmin, (req, res) => {
   const condition = toCondition(b.condition);
   const stock = Number.isFinite(Number(b.stock_qty)) && Number(b.stock_qty) >= 0 ? Number(b.stock_qty) : null;
   const t = now();
-  const TTL_MS = (Number(getSetting('listing_ttl_days')) || 30) * 24 * 60 * 60 * 1000;
+  const TTL_MS = ttlMsFor(req.shop.id);
   const id = db.prepare(`
     INSERT INTO phone_listings(
       seller_id, brand, model, storage, color, condition,
@@ -552,7 +553,7 @@ r.post('/shop-admin/listings/bulk-add', requireShopAdmin, requireAdvanced, (req,
   if (!rows.length) return res.status(400).json({ error: 'no_rows' });
   const asDraft = !!req.body?.draft;
   const t = now();
-  const TTL_MS = (Number(getSetting('listing_ttl_days')) || 30) * 24 * 60 * 60 * 1000;
+  const TTL_MS = ttlMsFor(req.shop.id);
   const ins = db.prepare(`
     INSERT INTO phone_listings(
       seller_id, brand, model, storage, color, condition,
@@ -598,7 +599,7 @@ r.post('/shop-admin/listings/:id(\\d+)/duplicate', requireShopAdmin, requireAdva
     .get(req.params.id, req.shop.id);
   if (!src) return res.status(404).json({ error: 'not_found' });
   const t = now();
-  const TTL_MS = (Number(getSetting('listing_ttl_days')) || 30) * 24 * 60 * 60 * 1000;
+  const TTL_MS = ttlMsFor(req.shop.id);
   const id = db.prepare(`
     INSERT INTO phone_listings(
       seller_id, brand, model, storage, color, condition, battery_health,
@@ -631,7 +632,7 @@ r.post('/shop-admin/listings/:id(\\d+)/publish', requireShopAdmin, (req, res) =>
   const photos = db.prepare('SELECT COUNT(*) AS n FROM listing_images WHERE listing_id=?').get(l.id).n;
   if (!photos) return res.status(400).json({ error: 'needs_photo' });
   const t = now();
-  const TTL_MS = (Number(getSetting('listing_ttl_days')) || 30) * 24 * 60 * 60 * 1000;
+  const TTL_MS = ttlMsFor(req.shop.id);
   db.prepare("UPDATE phone_listings SET status='active', is_draft=0, created_at=?, expires_at=?, updated_at=? WHERE id=?")
     .run(t, t + TTL_MS, t, l.id);
   res.json({ ok: true });

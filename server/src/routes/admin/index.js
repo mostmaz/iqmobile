@@ -23,6 +23,7 @@ import {
 } from '../../deviceSpecsWrite.js';
 import { pushTo } from '../../push.js';
 import { pushToAdmins, ADMIN_PUSH_KINDS } from '../../adminPush.js';
+import { ttlMsFor } from '../../listingTtl.js';
 import { forgetBanHide, hideListingsOf, rehideIfBanned, restoreListingsOf } from '../../banHide.js';
 import { Expo } from 'expo-server-sdk';
 import { authLimiter } from '../../limits.js';
@@ -482,7 +483,7 @@ r.post('/listings', requireAdmin, (req, res) => {
     seller = db.prepare('SELECT * FROM users WHERE id=?').get(id);
   }
 
-  const TTL_MS = (Number(getSetting('listing_ttl_days')) || 30) * 24 * 60 * 60 * 1000;
+  const TTL_MS = ttlMsFor(seller.id);
   const t = now();
   const listingId = db.prepare(`
     INSERT INTO phone_listings(

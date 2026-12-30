@@ -19,6 +19,8 @@ const { default: shops } = await import('../src/routes/shops.js');
 const { default: webShop } = await import('../src/routes/webShop.js');
 const { default: webListing } = await import('../src/routes/webListing.js');
 const { tick } = await import('../src/expirer.js');
+const { ttlMsFor } = await import('../src/listingTtl.js');
+const { applyImport } = await import('../src/storeImport.js');
 
 const app = express();
 app.use(express.json());
@@ -145,6 +147,31 @@ test('a shop page keeps expired posts after its stock; the price book does not',
   const oldPrice = post(1003, 'expired', 60); const price = post(1003, 'active', 2);
   assert.deepEqual(ids((await get('/shops/1003')).data.listings), [price]);
   assert.ok(!ids((await get('/listings?q=iphone%2013')).data).includes(oldPrice));
+});
+
+test('the price book and the store run a year and a half, everyone else 30 days', () => {
+  assert.equal(ttlMsFor(1001), 30 * DAY);
+  assert.equal(ttlMsFor(1002), 30 * DAY, 'an ordinary shop');
+  assert.equal(ttlMsFor(1003), 548 * DAY);
+  setSettingValue('listing_ttl_days', 12);
+  assert.equal(ttlMsFor(1001), 12 * DAY);
+  assert.equal(ttlMsFor(1003), 548 * DAY, 'the posts setting does not touch the catalogues');
+  setSettingValue('listing_ttl_days', 30);
+});
+
+test('renewing a catalogue item gives it the catalogue time', async () => {
+  const id = post(1003, 'expired', 60);
+  const r = await fetch(`${BASE}/listings/${id}/renew`, {
+    method: 'POST', headers: { authorization: `Bearer ${issueToken({ id: 1003 })}` },
+  });
+  assert.ok(Math.abs((await r.json()).expires_at - (Date.now() + 548 * DAY)) < 60000);
+});
+
+test('a price sheet imported into a catalogue creates items with the catalogue time', () => {
+  applyImport([{ line: 2, brand: 'Apple', model: 'iPhone 17', storage: null, color: null, price: 900000,
+    preorder: false, condition: 'new', note: null, action: 'create', ids: [] }], 1003);
+  const made = db.prepare("SELECT created_at, expires_at FROM phone_listings WHERE seller_id=1003 AND model='iPhone 17'").get();
+  assert.equal(made.expires_at - made.created_at, 548 * DAY);
 });
 
 test('a price nobody has quoted for half a year expires, it is not deleted', () => {

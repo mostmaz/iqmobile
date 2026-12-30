@@ -35,6 +35,7 @@ import { parseConditionDetails, serializeConditionDetails } from '../conditionDe
 import { CONDITIONS } from '../conditions.js';
 import { RANK_TS, rankTs } from '../listingRank.js';
 import { finishedLast, stillShown } from '../listingWindow.js';
+import { ttlMsFor } from '../listingTtl.js';
 
 const r = Router();
 
@@ -133,11 +134,6 @@ function trim(v, max) {
 }
 
 const MAX_IMAGES = 10;
-
-function ttlMs() {
-  const days = Number(getSetting('listing_ttl_days')) || 30;
-  return days * 24 * 60 * 60 * 1000;
-}
 
 function loadListing(id) {
   return db.prepare('SELECT * FROM phone_listings WHERE id=?').get(id);
@@ -423,7 +419,7 @@ r.post('/', requireAuth(), createLimiter, (req, res) => {
   if (contact_whatsapp && !wa) return res.status(400).json({ error: 'bad_contact_whatsapp' });
 
   const created = now();
-  const expires = created + ttlMs();
+  const expires = created + ttlMsFor(req.user.id);
   // Apps from 1.0.0 wait for the AI quality check: the listing is born
   // hidden (status='removed' + review_hold=1, the same trick a held listing
   // uses) and goes live when the check says clean — or when the operator
@@ -1404,7 +1400,7 @@ r.post('/:id(\\d+)/renew', requireAuth(), (req, res) => {
   if (!['expired','active'].includes(row.status)) return res.status(409).json({ error: 'cannot_renew' });
   const t = now();
   db.prepare("UPDATE phone_listings SET status='active', expires_at=?, updated_at=? WHERE id=?")
-    .run(t + ttlMs(), t, row.id);
+    .run(t + ttlMsFor(row.seller_id), t, row.id);
   res.json(attachImages([loadListing(row.id)])[0]);
 });
 

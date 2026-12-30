@@ -36,7 +36,8 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import xlsx from 'xlsx';
-import { db, now, getSetting } from '../src/db.js';
+import { db, now } from '../src/db.js';
+import { ttlMsFor } from '../src/listingTtl.js';
 
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');
@@ -129,7 +130,6 @@ const key = (brand, model, storage) => {
   return `${String(brand).toLowerCase()}|${m.sort().join('')}|${st}`;
 };
 
-const TTL_MS = (Number(getSetting('listing_ttl_days')) || 30) * 24 * 60 * 60 * 1000;
 const journal = { at: new Date().toISOString(), file: fileArg, updated: [], created: [] };
 // Call-for-price rows the sheet has a number for. Reported, never written.
 const sentinel = [];
@@ -144,6 +144,7 @@ function sync(target) {
 
   let updated = 0, created = 0, unchanged = 0, delta = 0;
   const t = now();
+  const ttl = ttlMsFor(target.id);
   for (const r of wanted) {
     const hit = idx.get(key(r.brand, r.model, r.storage));
     if (hit) {
@@ -163,7 +164,7 @@ function sync(target) {
         device: `${r.brand} ${r.model} ${r.storage || ''}`.trim() });
       if (apply) {
         db.prepare('UPDATE phone_listings SET asking_price=?, updated_at=?, expires_at=? WHERE id=?')
-          .run(r.price, t, t + TTL_MS, hit.id);
+          .run(r.price, t, t + ttl, hit.id);
       }
       updated++;
     } else {
@@ -176,7 +177,7 @@ function sync(target) {
             governorate, city, description, status, contact_phone, contact_whatsapp,
             created_at, expires_at, updated_at)
           VALUES(?,?,?,?,?, 'new', NULL, NULL, '[]', ?, 'Baghdad', NULL, NULL, 'active', ?, ?, ?, ?, ?)`)
-          .run(target.id, r.brand, r.model, r.storage || null, null, r.price, contact, contact, t, t + TTL_MS, t);
+          .run(target.id, r.brand, r.model, r.storage || null, null, r.price, contact, contact, t, t + ttl, t);
       }
       created++;
     }

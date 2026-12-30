@@ -45,6 +45,7 @@ import { db, now, getSetting } from './db.js';
 import { notify, notifyListingReview, versionAtLeast } from './notify.js';
 import { pushToAdmins } from './adminPush.js';
 import { forgetBanHide, rehideIfBanned } from './banHide.js';
+import { ttlMsFor } from './listingTtl.js';
 import { announceNewListing } from './listingAnnounce.js';
 
 // The public origin the model fetches images from. Same default as the social
@@ -541,11 +542,10 @@ export function resolveInspection(inspectionId, action, { reason } = {}) {
     // was born with has been ticking while nobody could see it, and the
     // feed position too (bumped_at) — a phone nobody could see for a day is
     // not a day-old listing.
-    const days = Number(getSetting('listing_ttl_days')) || 30;
     db.prepare(
       `UPDATE phone_listings SET status='active', review_hold=0, inspection_state='approved',
               expires_at=?, bumped_at=?, updated_at=? WHERE id=?`,
-    ).run(t + days * 24 * 60 * 60 * 1000, t, t, row.listing_id);
+    ).run(t + ttlMsFor(listing.seller_id), t, t, row.listing_id);
     // Approved, but its seller is banned: it waits with the rest of their
     // posts, and nobody is told it was published.
     if (rehideIfBanned(row.listing_id, t)) return row.listing_id;
@@ -595,12 +595,11 @@ export function isGated(listing) {
  * deleted in the meantime stays deleted.
  */
 function publishGated(listing, state, t = now()) {
-  const days = Number(getSetting('listing_ttl_days')) || 30;
   const r = db.prepare(
     `UPDATE phone_listings SET status='active', review_hold=0, inspection_state=?,
             expires_at=?, bumped_at=?, updated_at=?
       WHERE id=? AND status='removed' AND review_hold=1 AND inspection_state IN ('awaiting','checking')`,
-  ).run(state, t + days * 24 * 60 * 60 * 1000, t, t, listing.id);
+  ).run(state, t + ttlMsFor(listing.seller_id), t, t, listing.id);
   // Banned while the check was running: hidden again, and not announced
   // (announceNewListing ignores anything that is not active).
   if (r.changes) rehideIfBanned(listing.id, t);
