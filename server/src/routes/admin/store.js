@@ -431,7 +431,7 @@ export function registerStoreRoutes(requireAdmin, imageUpload, UPLOADS) {
       `SELECT c.id, c.listing_id, c.buyer_id, c.last_message_at, c.created_at,
               c.seller_last_read_at,
               u.display_name AS buyer_name, u.phone AS buyer_phone,
-              l.brand, l.model, l.asking_price,
+              l.brand, l.model, l.asking_price, l.created_at AS listing_created_at,
               (SELECT body FROM chat_messages m
                 WHERE m.chat_id = c.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_body,
               (SELECT image_path IS NOT NULL FROM chat_messages m
@@ -473,7 +473,7 @@ export function registerStoreRoutes(requireAdmin, imageUpload, UPLOADS) {
     db.prepare('UPDATE chats SET seller_last_read_at=? WHERE id=?').run(Date.now(), chat.id);
 
     const listing = chat.listing_id
-      ? db.prepare('SELECT id, brand, model, asking_price, status FROM phone_listings WHERE id=?')
+      ? db.prepare('SELECT id, brand, model, asking_price, status, created_at FROM phone_listings WHERE id=?')
         .get(chat.listing_id)
       : null;
     const buyer = db.prepare(

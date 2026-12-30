@@ -12,10 +12,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { theme, fonts, radius, iqd, deviceTitle } from '../theme';
 import { api } from '../api/client';
 import { ScreenHeader, ChipRow, Card, Action, ActionRow, ListState, Meta, Title, SearchBar } from '../components/kit';
+import { PostDate } from '../components/moderation';
 
 type NameRow = {
   id: number; brand: string; model: string; asking_price: number; status: string;
   suggestion: string | null; suggested_brand: string | null; confidence: string;
+  created_at: number;
 };
 type Brand = { id: number; name: string; display_ar?: string | null; position?: number; count?: number };
 type Device = { id: number; brand: string; model: string; device_type: string; is_active: number };
@@ -90,6 +92,7 @@ function Names({ bottom }: { bottom: number }) {
               change, and they cannot judge it without seeing what it replaces. */}
           <Meta>الاسم الحالي</Meta>
           <Title>{r.brand} {r.model}</Title>
+          <PostDate ts={r.created_at} />
           {r.suggestion ? (
             <>
               <View style={{ height: 1, backgroundColor: theme.line, marginVertical: 10 }} />

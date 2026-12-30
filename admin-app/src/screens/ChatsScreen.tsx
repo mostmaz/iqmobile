@@ -19,19 +19,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { theme, fonts, radius, iqd } from '../theme';
 import { api } from '../api/client';
 import { ScreenHeader } from '../components/kit';
-
-// Local rather than shared: the admin app has no relative-time helper yet,
-// and one call site doesn't justify inventing a module for it.
-function timeAgo(ts: number): string {
-  const m = Math.floor((Date.now() - ts) / 60000);
-  if (m < 1) return 'الآن';
-  if (m < 60) return `قبل ${m} د`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `قبل ${h} س`;
-  const d = Math.floor(h / 24);
-  if (d < 30) return `قبل ${d} يوم`;
-  return new Date(ts).toLocaleDateString('ar-IQ');
-}
+import { PostDate } from '../components/moderation';
+import { postedLine, timeAgo } from '../lib/dates';
 
 type ChatRow = {
   id: number; listing_id: number | null; buyer_id: number;
@@ -40,6 +29,7 @@ type ChatRow = {
   brand: string | null; model: string | null; asking_price: number | null;
   last_body: string | null; last_is_image: boolean;
   unread: number; seller_id: number; shop_name: string | null;
+  listing_created_at: number | null;
 };
 type Msg = {
   id: number; sender_id: number; body: string | null;
@@ -48,7 +38,7 @@ type Msg = {
 type Thread = {
   chat: { id: number; created_at: number };
   buyer: { id: number; display_name: string; phone: string | null; governorate: string | null };
-  listing: { id: number; brand: string; model: string; asking_price: number; status: string } | null;
+  listing: { id: number; brand: string; model: string; asking_price: number; status: string; created_at: number } | null;
   messages: Msg[];
 };
 
@@ -103,7 +93,7 @@ export default function ChatsScreen({ navigation, route }: any) {
         <ScreenHeader
           title={t?.buyer?.display_name || '…'}
           subtitle={t?.listing
-            ? `${t.listing.brand} ${t.listing.model} · ${iqd(t.listing.asking_price)} د.ع`
+            ? `${t.listing.brand} ${t.listing.model} · ${iqd(t.listing.asking_price)} د.ع · ${postedLine(t.listing.created_at)}`
             : 'محادثة المتجر'}
           onBack={() => { setOpenId(null); setDraft(''); }}
         />
@@ -134,7 +124,9 @@ export default function ChatsScreen({ navigation, route }: any) {
               return (
                 <View style={{
                   alignSelf: mine ? 'flex-start' : 'flex-end',
-                  maxWidth: '86%',
+                  // Not maxWidth: see Bubble in ChatThreadScreen — a bubble
+                  // sized to its text drops the last Arabic word.
+                  width: '84%',
                   backgroundColor: mine ? theme.accentSoft : theme.surface,
                   borderWidth: mine ? 0 : 1, borderColor: theme.line,
                   borderRadius: radius.lg, paddingHorizontal: 12, paddingVertical: 8,
@@ -237,6 +229,7 @@ export default function ChatsScreen({ navigation, route }: any) {
               {item.brand ? `${item.brand} ${item.model} · ${iqd(item.asking_price || 0)} د.ع` : '—'}
               {item.shop_name ? `  ·  ${item.shop_name}` : ''}
             </Text>
+            {item.listing_created_at ? <PostDate ts={item.listing_created_at} /> : null}
             <Text numberOfLines={1} style={{
               fontFamily: item.unread > 0 ? fonts.arBold : fonts.ar,
               fontSize: 12.5, color: item.unread > 0 ? theme.ink : theme.subtle,

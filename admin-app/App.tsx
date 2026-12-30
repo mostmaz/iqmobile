@@ -28,6 +28,9 @@ import GrowthScreen from './src/screens/GrowthScreen';
 import ShopReviewScreen from './src/screens/ShopReviewScreen';
 import ChatsScreen from './src/screens/ChatsScreen';
 import SocialScreen from './src/screens/SocialScreen';
+import ReportDetailScreen from './src/screens/ReportDetailScreen';
+import PostScreen from './src/screens/PostScreen';
+import ChatThreadScreen from './src/screens/ChatThreadScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -79,10 +82,8 @@ function routeFor(kind?: string): string | null {
   if (kind === 'order.new') return 'Orders';
   if (kind === 'store.chat') return 'Chats';
   if (kind === 'listing.new') return 'Listings';
-  // Held listings are decided on the web dashboard (photos side by side with
-  // the model's evidence); the push text carries the fact, the tap opens the
-  // queue.
-  if (kind === 'listing.review') return null;
+  // Held listings: الفحص shows the photos and evidence, and opens the post.
+  if (kind === 'listing.review') return 'Inspection';
   if (kind === 'shop.new') return 'ShopReview';
   if (kind === 'report.new') return 'Moderation';
   if (kind === 'device.suggested') return 'Moderation';
@@ -164,6 +165,9 @@ function Root() {
         <Stack.Screen name="Overview" component={OverviewScreen} />
         <Stack.Screen name="Growth" component={GrowthScreen} />
         <Stack.Screen name="ShopReview" component={ShopReviewScreen} />
+        <Stack.Screen name="ReportDetail" component={ReportDetailScreen} />
+        <Stack.Screen name="Post" component={PostScreen} />
+        <Stack.Screen name="ChatThread" component={ChatThreadScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

@@ -152,12 +152,14 @@ export function Action({
       }}
       activeOpacity={0.85}
       style={{
-        flex: 1, paddingVertical: 11, borderRadius: radius.lg, alignItems: 'center',
+        flex: 1, paddingVertical: 11, paddingHorizontal: 6, borderRadius: radius.lg,
         backgroundColor: bg, borderWidth: bordered ? 1.5 : 0, borderColor: theme.line,
         opacity: busy ? 0.5 : 1,
       }}
     >
-      <Text style={{ fontFamily: fonts.arBold, fontSize: 13, fontWeight: '700', color: fg }}>
+      {/* The label owns the button's width and centres itself. Sized to its
+          text it drops the last Arabic word: «فتح الإعلان كاملاً» lost «كاملاً». */}
+      <Text style={{ fontFamily: fonts.arBold, fontSize: 13, fontWeight: '700', color: fg, textAlign: 'center' }}>
         {label}
       </Text>
     </TouchableOpacity>

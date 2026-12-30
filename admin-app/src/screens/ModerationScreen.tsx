@@ -5,40 +5,36 @@
 // screen with a switch, not two entries buried in a menu.
 
 import React, { useState } from 'react';
-import { View, Text, FlatList, RefreshControl, Alert, Image, TextInput, TouchableOpacity } from 'react-native';
+import { View, Text, FlatList, RefreshControl, Alert, TextInput, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { theme, fonts, radius, iqd, deviceTitle } from '../theme';
-import { api, API_BASE } from '../api/client';
+import { theme, fonts, radius, deviceTitle } from '../theme';
+import { api } from '../api/client';
 import { ScreenHeader, ChipRow, Card, Action, ActionRow, ListState, Meta, Title } from '../components/kit';
 import { PickerSheet } from '../components/editor';
+import { PostStrip, type Post } from '../components/moderation';
+import { dateTimeOf, timeAgo } from '../lib/dates';
+import { REASON_AR, TARGET_AR } from '../lib/labels';
 
 type Report = {
   id: number; listing_id: number | null; reason: string; detail: string | null;
   target_kind: string;
   reporter_name: string | null; reporter_phone: string | null; created_at: number;
-  listing: {
-    id: number; brand: string; model: string; storage: string | null;
-    asking_price: number; status: string; cover_image: string | null;
+  listing: Post | null;
+  chat: {
+    id: number; buyer_name: string | null; seller_name: string | null;
+    brand: string | null; model: string | null; message_count: number;
   } | null;
+  target_id: number;
 };
 
-// Report reason codes → Arabic (the server stores the code).
-const REASON_AR: Record<string, string> = {
-  fake_listing: 'إعلان وهمي',
-  wrong_specs: 'مواصفات خاطئة',
-  scam_attempt: 'محاولة احتيال',
-  inappropriate_chat: 'محادثة غير لائقة',
-  bypass_attempt: 'محاولة تجاوز',
-  other: 'أخرى',
-};
 type Suggestion = {
   id: number; brand: string; model: string; device_type: string;
   user_name: string | null; user_phone: string | null; created_at: number;
   listing_id: number | null;
   listing_brand: string | null; listing_model: string | null;
   listing_price: number | null; listing_status: string | null;
-  listing_cover: string | null;
+  listing_cover: string | null; listing_created_at: number | null;
 };
 
 const TABS = [
@@ -159,36 +155,54 @@ export default function ModerationScreen({ navigation, route }: any) {
         renderItem={({ item }) =>
           tab === 'reports' ? (
             <Card>
-              <Title>{REASON_AR[item.reason] || item.reason || 'بلاغ'}</Title>
-              {item.detail ? <Meta>{item.detail}</Meta> : null}
-              <Meta>
-                بلاغ عن {item.target_kind === 'user' ? 'مستخدم' : item.target_kind === 'chat' ? 'محادثة' : 'إعلان'}
-                {' · '}من {item.reporter_name || '—'}{item.reporter_phone ? ` · ${item.reporter_phone}` : ''}
-              </Meta>
-
-              {/* The reported ad itself — what the operator is judging. */}
-              {item.listing ? (
-                <View style={{
-                  flexDirection: 'row-reverse', gap: 10, alignItems: 'center',
-                  marginTop: 8, padding: 8, borderRadius: radius.md, backgroundColor: theme.surfaceAlt,
-                }}>
-                  {item.listing.cover_image ? (
-                    <Image
-                      source={{ uri: item.listing.cover_image.startsWith('http') ? item.listing.cover_image : `${API_BASE}${item.listing.cover_image}` }}
-                      style={{ width: 46, height: 46, borderRadius: 6 }}
-                    />
-                  ) : null}
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text numberOfLines={1} style={{ fontFamily: fonts.arBold, fontSize: 12.5, color: theme.ink, textAlign: 'right' }}>
-                      إعلان #{item.listing.id} · {deviceTitle(item.listing.brand, item.listing.model)}
-                    </Text>
-                    <Text style={{ fontFamily: fonts.ar, fontSize: 11, color: theme.subtle, textAlign: 'right', marginTop: 2 }}>
-                      {iqd(item.listing.asking_price)} د.ع{item.listing.status !== 'active' ? ` · ${item.listing.status}` : ''}
-                    </Text>
-                  </View>
+              {/* The card itself opens the report: cause, content, both
+                  people, history. The buttons below are for the obvious ones. */}
+              <TouchableOpacity
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={`تفاصيل البلاغ ${item.id}`}
+                onPress={() => navigation.navigate('ReportDetail', { id: item.id })}
+              >
+                <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+                  <Text style={{ flex: 1, fontFamily: fonts.arBold, fontSize: 16, color: theme.danger, textAlign: 'right' }}>
+                    {REASON_AR[item.reason] || item.reason || 'بلاغ'}
+                  </Text>
+                  <Text style={{ fontFamily: fonts.arBold, fontSize: 12.5, color: theme.accent }}>التفاصيل ‹</Text>
                 </View>
+                {item.detail ? <Meta>{item.detail}</Meta> : null}
+                <Meta>بلاغ عن {TARGET_AR[item.target_kind] || item.target_kind} · {dateTimeOf(item.created_at)} · {timeAgo(item.created_at)}</Meta>
+                <Meta>من {item.reporter_name || '—'}{item.reporter_phone ? ` · ${item.reporter_phone}` : ''}</Meta>
+              </TouchableOpacity>
+
+              {/* What was reported, one press from being read in full. */}
+              {item.listing ? (
+                <PostStrip post={item.listing} onPress={() => navigation.navigate('Post', { id: item.listing.id })} />
               ) : item.listing_id ? (
                 <Meta>الإعلان #{item.listing_id} غير موجود (ربما حُذف).</Meta>
+              ) : null}
+              {item.chat ? (
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel={`فتح المحادثة ${item.chat.id}`}
+                  onPress={() => navigation.navigate('ChatThread', { id: item.chat.id })}
+                  style={{
+                    flexDirection: 'row-reverse', gap: 10, alignItems: 'center',
+                    marginTop: 8, padding: 10, borderRadius: radius.md, backgroundColor: theme.surfaceAlt,
+                  }}
+                >
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={{ fontFamily: fonts.arBold, fontSize: 13, color: theme.ink, textAlign: 'right' }}>
+                      المشتري {item.chat.buyer_name || '—'} · البائع {item.chat.seller_name || '—'}
+                    </Text>
+                    <Text style={{ fontFamily: fonts.ar, fontSize: 11.5, color: theme.subtle, textAlign: 'right', marginTop: 2 }}>
+                      {item.chat.message_count} رسالة{item.chat.model ? ` · عن ${deviceTitle(item.chat.brand, item.chat.model)}` : ''}
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 20, color: theme.subtle }}>‹</Text>
+                </TouchableOpacity>
+              ) : item.target_kind === 'chat' ? (
+                <Meta>المحادثة #{item.target_id} محذوفة.</Meta>
               ) : null}
 
               <ActionRow>
@@ -223,26 +237,14 @@ export default function ModerationScreen({ navigation, route }: any) {
               {/* The ad behind the suggestion — the reviewer's real
                   question is "what is this actually selling". */}
               {item.listing_id ? (
-                <View style={{
-                  flexDirection: 'row-reverse', gap: 10, alignItems: 'center',
-                  marginTop: 8, padding: 8, borderRadius: radius.md,
-                  backgroundColor: theme.surfaceAlt,
-                }}>
-                  {item.listing_cover ? (
-                    <Image
-                      source={{ uri: item.listing_cover.startsWith('http') ? item.listing_cover : `${API_BASE}${item.listing_cover}` }}
-                      style={{ width: 44, height: 44, borderRadius: 6 }}
-                    />
-                  ) : null}
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text numberOfLines={1} style={{ fontFamily: fonts.arBold, fontSize: 12.5, color: theme.ink, textAlign: 'right' }}>
-                      إعلان #{item.listing_id} · {deviceTitle(item.listing_brand || '', item.listing_model || '')}
-                    </Text>
-                    <Text style={{ fontFamily: fonts.ar, fontSize: 11, color: theme.subtle, textAlign: 'right', marginTop: 2 }}>
-                      {item.listing_price ? `${iqd(item.listing_price)} د.ع` : ''}{item.listing_status ? ` · ${item.listing_status}` : ''}
-                    </Text>
-                  </View>
-                </View>
+                <PostStrip
+                  post={{
+                    id: item.listing_id, brand: item.listing_brand || '', model: item.listing_model || '',
+                    asking_price: item.listing_price, status: item.listing_status,
+                    cover_image: item.listing_cover, created_at: item.listing_created_at,
+                  }}
+                  onPress={() => navigation.navigate('Post', { id: item.listing_id })}
+                />
               ) : null}
 
               {fixing === item.id ? (

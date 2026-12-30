@@ -11,11 +11,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { theme, iqd, deviceTitle } from '../theme';
 import { api } from '../api/client';
 import { ScreenHeader, Card, Action, ActionRow, ListState, Meta, Title } from '../components/kit';
+import { PostDate } from '../components/moderation';
 
 type Req = {
   id: number; listing_id: number; tier?: string | null;
   brand: string; model: string; asking_price: number; governorate: string;
   user_name: string | null; user_phone: string | null; created_at: number;
+  listing_created_at: number;
 };
 
 export default function PromoteScreen({ navigation }: any) {
@@ -58,6 +60,7 @@ export default function PromoteScreen({ navigation }: any) {
         renderItem={({ item: r }) => (
           <Card>
             <Title>{deviceTitle(r.brand, r.model)}</Title>
+            <PostDate ts={r.listing_created_at} />
             <Meta>{iqd(r.asking_price)} د.ع · {r.governorate} · إعلان #{r.listing_id}</Meta>
             <Meta>{r.user_name || '—'}{r.user_phone ? ` · ${r.user_phone}` : ''}{r.tier ? ` · ${r.tier}` : ''}</Meta>
             <ActionRow>

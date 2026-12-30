@@ -11,6 +11,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { theme, fonts, radius, iqd, deviceTitle } from '../theme';
 import { api } from '../api/client';
 import { ScreenHeader, ChipRow, Card, Action, ActionRow, ListState, Meta, Title } from '../components/kit';
+import { PostDate } from '../components/moderation';
 
 const TABS = [
   { key: 'banners', label: 'البانرات' },
@@ -126,6 +127,7 @@ type Deal = {
   id: number; status: string; price: number | null;
   brand: string; model: string;
   buyer_name: string | null; seller_name: string | null; created_at: number;
+  listing_created_at: number;
 };
 const DEAL_AR: Record<string, string> = {
   proposed: 'مقترحة', buyer_accepted: 'قبلها المشتري',
@@ -162,6 +164,7 @@ function Deals({ bottom }: { bottom: number }) {
           </View>
           <View style={{ marginTop: 8 }}>
             <Title>{deviceTitle(d.brand, d.model)}</Title>
+            <PostDate ts={d.listing_created_at} />
             <Meta>المشتري {d.buyer_name || '—'} · البائع {d.seller_name || '—'}</Meta>
           </View>
         </Card>

@@ -18,10 +18,13 @@ import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { theme, fonts, radius, iqd } from '../theme';
 import { api, API_BASE } from '../api/client';
 import { ScreenHeader, SearchBar } from '../components/kit';
+import { PostDate } from '../components/moderation';
+import { postedLine } from '../lib/dates';
 
 type Listing = {
   id: number; brand: string; model: string; asking_price: number;
   status: string; governorate: string; cover_image: string | null; image_count: number;
+  created_at: number;
 };
 type Preview = {
   image_path: string; image_url: string; caption: string;
@@ -126,7 +129,7 @@ export default function SocialScreen({ navigation, route }: any) {
       >
         <ScreenHeader
           title="معاينة المنشور"
-          subtitle={`${picked.brand} ${picked.model}`}
+          subtitle={`${picked.brand} ${picked.model} · ${postedLine(picked.created_at)}`}
           onBack={() => reset()}
         />
         <Image
@@ -203,7 +206,7 @@ export default function SocialScreen({ navigation, route }: any) {
       <View style={{ flex: 1, backgroundColor: theme.bg }}>
         <ScreenHeader
           title="اختر الصورة"
-          subtitle={`${picked.brand} ${picked.model} · ${iqd(picked.asking_price)} د.ع`}
+          subtitle={`${picked.brand} ${picked.model} · ${iqd(picked.asking_price)} د.ع · ${postedLine(picked.created_at)}`}
           onBack={() => setPicked(null)}
         />
         {photos.isLoading || compose.isPending ? (
@@ -293,6 +296,7 @@ export default function SocialScreen({ navigation, route }: any) {
               <Text style={{ fontFamily: fonts.ar, fontSize: 11.5, color: theme.subtle, textAlign: 'right', marginTop: 2 }}>
                 {iqd(item.asking_price)} د.ع · {item.image_count} صور
               </Text>
+              <PostDate ts={item.created_at} />
             </View>
           </TouchableOpacity>
         )}

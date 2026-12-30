@@ -866,7 +866,141 @@ r.patch('/listings/:id(\\d+)/remove', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
+// ─── judging a post or a person ───────────────────────────────────────
+// What an operator needs to know about someone before banning them or
+// believing them. Shared by the chat review, the report page and the post
+// page, so the same person never shows two different numbers.
+//
+// "Against" covers all three kinds of report — on their account, on a chat
+// they are in, on a post of theirs — and never counts one they filed.
+const AGAINST_SQL = `r.reporter_id != @uid AND (
+     (r.target_kind='user' AND r.target_id=@uid)
+  OR (r.target_kind='chat' AND r.target_id IN (SELECT id FROM chats WHERE buyer_id=@uid OR seller_id=@uid))
+  OR (r.target_kind='listing' AND r.target_id IN (SELECT id FROM phone_listings WHERE seller_id=@uid)))`;
+
+function personCard(id) {
+  const u = db.prepare(`
+    SELECT id, display_name, shop_name, phone, seller_type, is_guest, suspended_at, created_at,
+           shop_hidden, governorate, city, verified, rating_avg, rating_count
+      FROM users WHERE id=?`).get(id);
+  if (!u) return { id, name: '(محذوف)', phone: null, missing: true };
+  const one = (sql) => db.prepare(sql).get({ uid: id }).n;
+  return {
+    id: u.id, name: u.shop_name || u.display_name || '', phone: u.is_guest ? null : u.phone,
+    is_guest: !!u.is_guest, seller_type: u.seller_type, suspended_at: u.suspended_at,
+    joined_at: u.created_at, governorate: u.governorate, city: u.city, verified: !!u.verified,
+    rating_avg: u.rating_avg, rating_count: u.rating_count,
+    reports_against: one(`SELECT COUNT(*) AS n FROM reports r WHERE ${AGAINST_SQL}`),
+    reports_made: one('SELECT COUNT(*) AS n FROM reports WHERE reporter_id=@uid'),
+    reports_made_dismissed: one("SELECT COUNT(*) AS n FROM reports WHERE reporter_id=@uid AND status='dismissed'"),
+    active_listings: one("SELECT COUNT(*) AS n FROM phone_listings WHERE seller_id=@uid AND status IN ('active','reserved')"),
+    total_listings: one('SELECT COUNT(*) AS n FROM phone_listings WHERE seller_id=@uid'),
+    sold_listings: one("SELECT COUNT(*) AS n FROM phone_listings WHERE seller_id=@uid AND status='sold'"),
+    protected: protectedAccount(u),
+  };
+}
+
+// The thin card a post is shown as wherever it is mentioned.
+const POST_STRIP_SQL = `
+  SELECT l.id, l.brand, l.model, l.storage, l.asking_price, l.status, l.seller_id, l.created_at,
+         (SELECT image_path FROM listing_images
+           WHERE listing_id = l.id ORDER BY position ASC, id ASC LIMIT 1) AS cover_image
+    FROM phone_listings l WHERE l.id=?`;
+const postStrip = (id) => (id ? db.prepare(POST_STRIP_SQL).get(id) || null : null);
+
+const jsonOr = (text, fallback) => {
+  try { return JSON.parse(text) ?? fallback; } catch { return fallback; }
+};
+
+// One post, whole, whatever its status — a held or deleted one has no public
+// page, and those are exactly the ones being judged.
+r.get('/listings/:id(\\d+)', requireAdmin, (req, res) => {
+  const l = db.prepare(`
+    SELECT id, seller_id, brand, model, storage, color, condition, battery_health, warranty_status,
+           accessories_json, condition_details_json, asking_price, price_mode, price_on_request,
+           governorate, city, description, status, review_hold, is_draft, product_type,
+           contact_phone, contact_whatsapp, video_path, sold_at, featured_until,
+           created_at, updated_at, expires_at
+      FROM phone_listings WHERE id=?`).get(req.params.id);
+  if (!l) return res.status(404).json({ error: 'not_found' });
+  const { accessories_json, condition_details_json, ...listing } = l;
+  const ins = db.prepare(`
+    SELECT id, verdict, confidence, defects_json, status, action, error, operator_note, created_at, reviewed_at
+      FROM listing_inspections WHERE listing_id=?`).get(l.id);
+  const { defects_json, ...inspection } = ins || {};
+  res.json({
+    listing: {
+      ...listing,
+      accessories: jsonOr(accessories_json, []),
+      condition_details: jsonOr(condition_details_json, {}),
+    },
+    images: db.prepare(
+      'SELECT id, image_path FROM listing_images WHERE listing_id=? ORDER BY position ASC, id ASC',
+    ).all(l.id),
+    seller: personCard(l.seller_id),
+    inspection: ins ? { ...inspection, defects: jsonOr(defects_json, []) } : null,
+    chat_count: db.prepare('SELECT COUNT(*) AS n FROM chats WHERE listing_id=?').get(l.id).n,
+    reports: db.prepare(`
+      SELECT id, reason, detail, status, created_at FROM reports
+       WHERE target_kind='listing' AND target_id=? ORDER BY created_at DESC LIMIT 50`).all(l.id),
+  });
+});
+
 // ─── reports ──────────────────────────────────────────────────────────
+// One report with everything needed to decide it: the cause, the post or the
+// chat, both people, and what else has been reported about them.
+r.get('/reports/:id(\\d+)', requireAdmin, (req, res) => {
+  const report = db.prepare('SELECT * FROM reports WHERE id=?').get(req.params.id);
+  if (!report) return res.status(404).json({ error: 'not_found' });
+
+  let listing = null;
+  let chat = null;
+  let accusedId = null;
+  if (report.target_kind === 'listing') {
+    listing = postStrip(report.target_id);
+    accusedId = listing?.seller_id ?? null;
+  } else if (report.target_kind === 'chat') {
+    const c = db.prepare('SELECT * FROM chats WHERE id=?').get(report.target_id);
+    if (c) {
+      const last = db.prepare(`
+        SELECT id, sender_id, body, image_path, created_at FROM chat_messages
+         WHERE chat_id=? ORDER BY created_at DESC, id DESC LIMIT 4`).all(c.id).reverse();
+      chat = {
+        id: c.id, buyer_id: c.buyer_id, seller_id: c.seller_id, created_at: c.created_at,
+        last_message_at: c.last_message_at, last_messages: last,
+        message_count: db.prepare('SELECT COUNT(*) AS n FROM chat_messages WHERE chat_id=?').get(c.id).n,
+      };
+      listing = postStrip(c.listing_id);
+      // The other side of the thread. A report from outside the thread
+      // accuses nobody in particular, so nobody is named.
+      if (report.reporter_id === c.buyer_id) accusedId = c.seller_id;
+      else if (report.reporter_id === c.seller_id) accusedId = c.buyer_id;
+    }
+  } else {
+    accusedId = report.target_id;
+  }
+
+  const sameTarget = db.prepare(`
+    SELECT id, reason, detail, status, target_kind, target_id, reporter_id, created_at FROM reports
+     WHERE target_kind=? AND target_id=? AND id != ? ORDER BY created_at DESC LIMIT 20`)
+    .all(report.target_kind, report.target_id, report.id);
+  const seen = new Set([report.id, ...sameTarget.map((x) => x.id)]);
+  const against = accusedId ? db.prepare(`
+    SELECT r.id, r.reason, r.detail, r.status, r.target_kind, r.target_id, r.reporter_id, r.created_at
+      FROM reports r WHERE ${AGAINST_SQL} ORDER BY r.created_at DESC LIMIT 40`)
+    .all({ uid: accusedId }).filter((x) => !seen.has(x.id)).slice(0, 20) : [];
+
+  res.json({
+    report,
+    listing,
+    chat,
+    accused: accusedId ? personCard(accusedId) : null,
+    reporter: personCard(report.reporter_id),
+    same_target: sameTarget,
+    against,
+  });
+});
+
 r.get('/reports', requireAdmin, (req, res) => {
   const status = req.query.status || 'open';
   const rows = db.prepare(
@@ -878,12 +1012,7 @@ r.get('/reports', requireAdmin, (req, res) => {
   // without hunting for it. reports store target_kind/target_id, not a
   // listing_id column — surface listing_id + a thin listing card for the
   // 'listing' reports, null for user/chat reports.
-  const listStmt = db.prepare(
-    `SELECT l.id, l.brand, l.model, l.storage, l.asking_price, l.status,
-            (SELECT image_path FROM listing_images
-              WHERE listing_id = l.id ORDER BY position ASC, id ASC LIMIT 1) AS cover_image
-       FROM phone_listings l WHERE l.id=?`,
-  );
+  const listStmt = db.prepare(POST_STRIP_SQL);
   // Same for chat reports: who is in the thread, so the row says more than
   // "chat #4312" and the operator can open it straight from here.
   const chatStmt = db.prepare(`
@@ -917,7 +1046,7 @@ r.patch('/reports/:id(\\d+)', requireAdmin, (req, res) => {
 r.get('/deals', requireAdmin, (req, res) => {
   const status = req.query.status || 'seller_confirmed';
   const rows = db.prepare(
-    `SELECT d.*, l.brand, l.model,
+    `SELECT d.*, l.brand, l.model, l.created_at AS listing_created_at,
             b.display_name AS buyer_name, s.display_name AS seller_name
      FROM deals d
      JOIN phone_listings l ON l.id = d.listing_id
@@ -2284,6 +2413,7 @@ r.get('/feature-requests', requireAdmin, (req, res) => {
     ? req.query.status : 'pending';
   const rows = db.prepare(
     `SELECT f.*, l.brand, l.model, l.asking_price, l.governorate, l.featured_until,
+            l.created_at AS listing_created_at,
             u.display_name AS user_name, u.phone AS user_phone,
             (SELECT i.image_path FROM listing_images i
               WHERE i.listing_id = l.id ORDER BY i.position, i.id LIMIT 1) AS cover_image
@@ -2704,28 +2834,15 @@ r.get('/chats/:id(\\d+)/messages', requireAdmin, (req, res) => {
       FROM chat_messages m JOIN users u ON u.id = m.sender_id
      WHERE m.chat_id=? ORDER BY m.created_at ASC LIMIT 500
   `).all(chat.id);
-  // Who is in the thread, with what the operator needs to decide a ban:
-  // name, number, whether they are already banned, and how much else they
-  // have been reported for.
-  const person = db.prepare(`
-    SELECT u.id, u.display_name, u.shop_name, u.phone, u.seller_type, u.is_guest, u.suspended_at, u.created_at, u.shop_hidden,
-           (SELECT COUNT(*) FROM reports r WHERE (r.target_kind='user' AND r.target_id=u.id)
-               OR (r.target_kind='chat' AND r.target_id IN (SELECT id FROM chats WHERE buyer_id=u.id OR seller_id=u.id)
-                   AND r.reporter_id != u.id)) AS reports_against
-      FROM users u WHERE u.id=?`);
-  const listing = chat.listing_id
-    ? db.prepare('SELECT id, brand, model, asking_price, status, seller_id FROM phone_listings WHERE id=?').get(chat.listing_id)
-    : null;
-  const parties = [['buyer', chat.buyer_id], ['seller', chat.seller_id]].map(([role, id]) => {
-    const u = person.get(id);
-    return u ? {
-      role, id: u.id, name: u.shop_name || u.display_name || '', phone: u.is_guest ? null : u.phone,
-      is_guest: !!u.is_guest, seller_type: u.seller_type, suspended_at: u.suspended_at,
-      reports_against: u.reports_against, joined_at: u.created_at,
-      protected: protectedAccount(u),
-    } : { role, id, name: '(محذوف)', phone: null, missing: true };
-  });
-  res.json({ chat, messages: rows, parties, listing });
+  // Who is in the thread, with what the operator needs to decide a ban.
+  const parties = [['buyer', chat.buyer_id], ['seller', chat.seller_id]]
+    .map(([role, id]) => ({ role, ...personCard(id) }));
+  // When each report was filed, so the reader can see which messages came
+  // before it.
+  const reports = db.prepare(`
+    SELECT id, reason, detail, status, reporter_id, created_at FROM reports
+     WHERE target_kind='chat' AND target_id=? ORDER BY created_at ASC`).all(chat.id);
+  res.json({ chat, messages: rows, parties, listing: postStrip(chat.listing_id), reports });
 });
 
 r.post('/chats/:id(\\d+)/messages', requireAdmin, (req, res) => {
@@ -4109,6 +4226,7 @@ r.get('/device-suggestions', requireAdmin, (req, res) => {
             l.id AS listing_id,
             l.brand AS listing_brand, l.model AS listing_model,
             l.asking_price AS listing_price, l.status AS listing_status,
+            l.created_at AS listing_created_at,
             (SELECT image_path FROM listing_images
               WHERE listing_id = l.id ORDER BY position ASC, id ASC LIMIT 1) AS listing_cover
      FROM device_suggestions s
@@ -4377,6 +4495,7 @@ r.get('/inspection/queue', requireAdmin, (req, res) => {
   const rows = db.prepare(
     `SELECT i.*, l.brand, l.model, l.asking_price, l.governorate, l.description,
             l.condition, l.status AS listing_status, l.review_hold, l.seller_id,
+            l.created_at AS listing_created_at,
             u.display_name AS seller_name
        FROM listing_inspections i
        JOIN phone_listings l ON l.id = i.listing_id

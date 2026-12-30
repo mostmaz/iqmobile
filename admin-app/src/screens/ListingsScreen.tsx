@@ -14,6 +14,7 @@ import { api, API_BASE } from '../api/client';
 import { ScreenHeader, SearchBar, ChipRow, Card, Action, ActionRow, ListState, Meta, Title } from '../components/kit';
 import { RecordEditor, type FieldSpec } from '../components/editor';
 import { GOVERNORATES, CONDITIONS, LISTING_STATUSES, STORAGES } from '../lib/constants';
+import { PostDate } from '../components/moderation';
 
 type Listing = {
   id: number; brand: string; model: string; asking_price: number;
@@ -204,8 +205,15 @@ export default function ListingsScreen({ navigation }: any) {
                   />
                 </TouchableOpacity>
               ) : null}
-              <View style={{ flex: 1, minWidth: 0 }}>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={`فتح الإعلان ${l.id}`}
+                onPress={() => navigation.navigate('Post', { id: l.id })}
+                style={{ flex: 1, minWidth: 0 }}
+              >
                 <Title>{deviceTitle(l.brand, l.model)}</Title>
+                <PostDate ts={l.created_at} />
                 <Meta>
                   {[l.storage, l.color, l.governorate, l.city].filter(Boolean).join(' · ')}
                 </Meta>
@@ -213,7 +221,7 @@ export default function ListingsScreen({ navigation }: any) {
                   #{l.id}{l.contact_phone ? ` · ${l.contact_phone}` : ''}
                   {l.image_count ? ` · ${l.image_count} صور` : ' · بلا صور'}
                 </Meta>
-              </View>
+              </TouchableOpacity>
             </View>
 
             <ActionRow>

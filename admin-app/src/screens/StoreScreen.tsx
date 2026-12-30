@@ -12,6 +12,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { theme, fonts, radius, iqd, deviceTitle } from '../theme';
 import { api } from '../api/client';
 import { ScreenHeader, ChipRow, Card, Action, ActionRow, ListState, Meta, Title, SearchBar } from '../components/kit';
+import { PostDate } from '../components/moderation';
 
 type Shop = { id: number; shop_name: string | null; display_name: string; shop_orders_enabled: number };
 type Item = {
@@ -22,6 +23,7 @@ type Item = {
   // that as "1 د.ع" tells the operator every iPad is priced at one dinar,
   // which is how it looked on the emulator before this was handled.
   price_on_request?: number | null;
+  created_at: number;
 };
 type Order = {
   id: number; code: string; status: string; customer_name: string; customer_phone: string;
@@ -138,6 +140,7 @@ function Stock({ shopId, bottom }: { shopId: number; bottom: number }) {
             </View>
             <View style={{ marginTop: 8 }}>
               <Title>{deviceTitle(it.brand, it.model)}</Title>
+              <PostDate ts={it.created_at} />
               <Meta>{[it.storage, it.color].filter(Boolean).join(' · ') || '—'}</Meta>
               {/* Cost is the one number that must never reach a buyer, so it
                   is shown here and nowhere in the public API. */}

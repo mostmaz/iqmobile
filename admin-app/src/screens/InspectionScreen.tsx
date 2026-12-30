@@ -3,21 +3,26 @@
 // This is the one queue where the operator must SEE the thing before
 // deciding, so the photos are the screen rather than a detail view behind a
 // tap. The verdict and defects the inspector produced sit next to them, and
-// the two outcomes are one tap each.
+// the two outcomes are one tap each. Pressing a photo or the text opens the
+// whole post, where the same decision can be made.
 
 import React from 'react';
-import { View, Text, FlatList, RefreshControl, Image, ScrollView, Alert, Dimensions } from 'react-native';
+import { View, Text, FlatList, RefreshControl, Image, ScrollView, Alert, Dimensions, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { theme, fonts, radius, iqd, deviceTitle } from '../theme';
 import { api, API_BASE } from '../api/client';
 import { ScreenHeader, Card, Action, ActionRow, ListState, Meta, Title } from '../components/kit';
+import { PostDate } from '../components/moderation';
+import { DefectList } from './PostScreen';
+import { VERDICT_AR, governorateAr, type Defect } from '../lib/labels';
 
 type Row = {
   id: number; listing_id: number; verdict: string; status: string;
   brand: string; model: string; asking_price: number; governorate: string;
   description: string | null; seller_name: string | null;
-  defects: string[]; images: string[];
+  // Objects, not strings: joining them printed "[object Object]" on the card.
+  defects: Defect[]; images: string[]; listing_created_at: number;
 };
 
 const W = Dimensions.get('window').width;
@@ -42,6 +47,7 @@ export default function InspectionScreen({ navigation }: any) {
   });
 
   const rows = Array.isArray(data) ? data : [];
+  const open = (r: Row) => navigation.navigate('Post', { id: r.listing_id, inspectionId: r.id });
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
@@ -65,8 +71,8 @@ export default function InspectionScreen({ navigation }: any) {
             {r.images?.length ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
                 {r.images.slice(0, 6).map((path, i) => (
+                  <TouchableOpacity key={i} activeOpacity={0.85} onPress={() => open(r)} accessibilityLabel="فتح الإعلان">
                   <Image
-                    key={i}
                     source={{ uri: path.startsWith('http') ? path : `${API_BASE}${path}` }}
                     style={{
                       width: W * 0.42, height: W * 0.42, borderRadius: radius.lg,
@@ -74,6 +80,7 @@ export default function InspectionScreen({ navigation }: any) {
                     }}
                     resizeMode="cover"
                   />
+                  </TouchableOpacity>
                 ))}
               </ScrollView>
             ) : (
@@ -86,7 +93,7 @@ export default function InspectionScreen({ navigation }: any) {
                 backgroundColor: r.status === 'error' ? theme.warn : theme.danger,
               }}>
                 <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#fff' }}>
-                  {r.status === 'error' ? 'فشل الفحص' : r.verdict}
+                  {r.status === 'error' ? 'فشل الفحص' : VERDICT_AR[r.verdict] || r.verdict}
                 </Text>
               </View>
               <Text style={{ flex: 1, textAlign: 'left', fontSize: 14, fontWeight: '700', color: theme.accent }}>
@@ -94,17 +101,17 @@ export default function InspectionScreen({ navigation }: any) {
               </Text>
             </View>
 
-            <View style={{ marginTop: 8 }}>
+            <TouchableOpacity
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={`فتح الإعلان ${r.listing_id}`}
+              onPress={() => open(r)}
+              style={{ marginTop: 8 }}
+            >
               <Title>{deviceTitle(r.brand, r.model)}</Title>
-              <Meta>{r.governorate} · {r.seller_name || '—'} · إعلان #{r.listing_id}</Meta>
-              {r.defects?.length ? (
-                <Text style={{
-                  fontFamily: fonts.ar, fontSize: 12.5, color: theme.warn,
-                  textAlign: 'right', marginTop: 5, lineHeight: 19,
-                }}>
-                  {r.defects.join('، ')}
-                </Text>
-              ) : null}
+              <PostDate ts={r.listing_created_at} />
+              <Meta>{governorateAr(r.governorate)} · {r.seller_name || '—'} · إعلان #{r.listing_id}</Meta>
+              <DefectList defects={r.defects} />
               {r.description ? (
                 <Text numberOfLines={3} style={{
                   fontFamily: fonts.ar, fontSize: 12.5, color: theme.subtle,
@@ -113,7 +120,10 @@ export default function InspectionScreen({ navigation }: any) {
                   {r.description}
                 </Text>
               ) : null}
-            </View>
+              <Text style={{ fontFamily: fonts.arBold, fontSize: 12.5, color: theme.accent, textAlign: 'right', marginTop: 8 }}>
+                فتح الإعلان كاملاً ‹
+              </Text>
+            </TouchableOpacity>
 
             <ActionRow>
               <Action
