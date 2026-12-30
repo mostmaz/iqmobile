@@ -44,6 +44,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { db, now, getSetting } from './db.js';
 import { notify, notifyListingReview, versionAtLeast } from './notify.js';
 import { pushToAdmins } from './adminPush.js';
+import { forgetBanHide, rehideIfBanned } from './banHide.js';
 import { announceNewListing } from './listingAnnounce.js';
 
 // The public origin the model fetches images from. Same default as the social
@@ -414,6 +415,22 @@ function headline(result) {
 }
 
 /**
+ * The check took a post off the market, or never let it on: tell the operator
+ * app, every time and by that name. Two of the three paths used to call it
+ * «إعلان بانتظار المراجعة», which reads like any other listing, and the
+ * outright rejection of a live post told nobody.
+ */
+function tellOperators(listing, result, action) {
+  const ins = db.prepare('SELECT id FROM listing_inspections WHERE listing_id=?').get(listing.id);
+  pushToAdmins(
+    'listing.review',
+    action === 'rejected' ? 'الفحص حذف إعلاناً 🚫' : 'الفحص حجب إعلاناً 🚫',
+    `${listing.brand} ${listing.model} — ${headline(result) || 'لم يذكر الفحص سبباً'}`,
+    { listing_id: listing.id, inspection_id: ins?.id ?? null },
+  ).catch(() => {});
+}
+
+/**
  * What the verdict means for the listing under the current switch.
  * Pure, so the rule is readable and testable in one place.
  */
@@ -458,6 +475,7 @@ export function applyInspectionResult(listingId, result) {
       .run(t, listingId);
     db.prepare('UPDATE listing_inspections SET reviewed_at=? WHERE listing_id=?').run(t, listingId);
     notifyListingReview(listing.seller_id, 'rejected', listing, headline(result));
+    tellOperators(listing, result, action);
     console.warn(`[inspect] rejected listing=${listingId} :: ${JSON.stringify(result.defects)}`);
     return action;
   }
@@ -469,12 +487,7 @@ export function applyInspectionResult(listingId, result) {
       db.prepare("UPDATE phone_listings SET status='removed', review_hold=1, inspection_state='review', updated_at=? WHERE id=?")
         .run(t, listingId);
       notifyListingReview(listing.seller_id, 'pending', listing, headline(result));
-      pushToAdmins(
-        'listing.review',
-        'إعلان محجوب بانتظار المراجعة',
-        `${listing.brand} ${listing.model} — ${headline(result) || 'بحاجة لنظرة'}`,
-        { listing_id: listingId },
-      ).catch(() => {});
+      tellOperators(listing, result, action);
     }
     console.log(`[inspect] held listing=${listingId} verdict=${result.verdict} confidence=${result.confidence}`);
     return action;
@@ -512,6 +525,7 @@ export function resolveInspection(inspectionId, action, { reason } = {}) {
   if (action === 'remove') {
     db.prepare("UPDATE phone_listings SET status='removed', review_hold=0, inspection_state='rejected', updated_at=? WHERE id=?")
       .run(t, row.listing_id);
+    forgetBanHide(row.listing_id);
     db.prepare("UPDATE listing_inspections SET status='removed', reviewed_at=?, operator_note=? WHERE id=?")
       .run(t, reason || null, row.id);
     // A seller whose live ad was quietly taken down learns nothing; one
@@ -532,6 +546,9 @@ export function resolveInspection(inspectionId, action, { reason } = {}) {
       `UPDATE phone_listings SET status='active', review_hold=0, inspection_state='approved',
               expires_at=?, bumped_at=?, updated_at=? WHERE id=?`,
     ).run(t + days * 24 * 60 * 60 * 1000, t, t, row.listing_id);
+    // Approved, but its seller is banned: it waits with the rest of their
+    // posts, and nobody is told it was published.
+    if (rehideIfBanned(row.listing_id, t)) return row.listing_id;
     // A gated listing was never visible, so nobody waiting for it has heard.
     // A legacy held one was live at creation and was announced then.
     if (GATE_HIDDEN.has(listing.inspection_state)) {
@@ -584,6 +601,9 @@ function publishGated(listing, state, t = now()) {
             expires_at=?, bumped_at=?, updated_at=?
       WHERE id=? AND status='removed' AND review_hold=1 AND inspection_state IN ('awaiting','checking')`,
   ).run(state, t + days * 24 * 60 * 60 * 1000, t, t, listing.id);
+  // Banned while the check was running: hidden again, and not announced
+  // (announceNewListing ignores anything that is not active).
+  if (r.changes) rehideIfBanned(listing.id, t);
   if (r.changes) announceNewListing(db.prepare('SELECT * FROM phone_listings WHERE id=?').get(listing.id));
   return r.changes > 0;
 }
@@ -623,12 +643,7 @@ function applyGatedResult(listing, result) {
   // that says exactly this. The push comes with the operator's decision.
   notify(listing.seller_id, 'listing.review.pending',
     { status: 'pending', listing_id: listing.id, reason: headline(result) }, null);
-  pushToAdmins(
-    'listing.review',
-    'إعلان بانتظار المراجعة',
-    `${listing.brand} ${listing.model} — ${headline(result) || 'بحاجة لنظرة'}`,
-    { listing_id: listing.id },
-  ).catch(() => {});
+  tellOperators(listing, result, action);
   console.log(`[inspect] gate held listing=${listing.id} verdict=${result.verdict} confidence=${result.confidence}`);
   return action;
 }

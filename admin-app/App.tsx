@@ -11,7 +11,7 @@ import { theme } from './src/theme';
 import { AuthProvider, useAuth } from './src/lib/auth';
 import { AlertHost } from './src/lib/alert';
 import { linking } from './src/lib/linking';
-import { onPushTap, onPushReceived } from './src/lib/push';
+import { onPushTap, onPushReceived, type PushData } from './src/lib/push';
 import LoginScreen from './src/screens/LoginScreen';
 import QueueScreen from './src/screens/QueueScreen';
 import OrdersScreen from './src/screens/OrdersScreen';
@@ -87,7 +87,18 @@ const navTheme = {
 };
 
 /** Where each push kind lands when tapped. */
-function routeFor(kind?: string): string | null {
+type Target = { name: string; params?: object };
+
+function routeFor(kind?: string, data?: PushData): Target | null {
+  // The check blocked a post: straight to it, photos and decision included.
+  if (kind === 'listing.review' && data?.listing_id) {
+    return { name: 'Post', params: { id: data.listing_id, inspectionId: data.inspection_id ?? undefined } };
+  }
+  const name = screenFor(kind);
+  return name ? { name } : null;
+}
+
+function screenFor(kind?: string): string | null {
   if (kind === 'order.new') return 'Orders';
   if (kind === 'store.chat') return 'Chats';
   if (kind === 'listing.new') return 'Listings';
@@ -105,12 +116,12 @@ function routeFor(kind?: string): string | null {
 
 function Root() {
   const { admin, ready } = useAuth();
-  const pending = useRef<string | null>(null);
+  const pending = useRef<Target | null>(null);
 
   // A notification tapped from a cold start arrives before the navigator is
   // mounted, so it is held and replayed once we know where to send it.
-  useEffect(() => onPushTap((kind) => {
-    const route = routeFor(kind);
+  useEffect(() => onPushTap((kind, data) => {
+    const route = routeFor(kind, data);
     if (!route) return;
     if (navRef.isReady()) navRef.navigate(route as never);
     else pending.current = route;

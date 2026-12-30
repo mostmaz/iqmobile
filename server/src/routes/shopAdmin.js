@@ -67,6 +67,9 @@ function requireShopAdmin(req, res, next) {
     "SELECT * FROM users WHERE id=? AND seller_type='shop'",
   ).get(payload.shop_id);
   if (!shop) return res.status(401).json({ error: 'unauthorized' });
+  // The panel has its own login, so a ban has to be checked here too, or a
+  // banned shop could go on publishing from it.
+  if (shop.suspended_at) return res.status(403).json({ error: 'user_suspended' });
   req.shop = shop;
   next();
 }
@@ -91,6 +94,7 @@ r.post('/shop-admin/login', authLimiter, (req, res) => {
       || !bcrypt.compareSync(password, shop.shop_dash_password_hash)) {
     return res.status(401).json({ error: 'bad_credentials' });
   }
+  if (shop.suspended_at) return res.status(403).json({ error: 'user_suspended' });
   const token = jwt.sign({ shop_id: shop.id, kind: 'shop_admin' }, SECRET, { expiresIn: '7d' });
   res.json({
     token,

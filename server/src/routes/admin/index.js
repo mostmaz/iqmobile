@@ -23,6 +23,7 @@ import {
 } from '../../deviceSpecsWrite.js';
 import { pushTo } from '../../push.js';
 import { pushToAdmins, ADMIN_PUSH_KINDS } from '../../adminPush.js';
+import { forgetBanHide, hideListingsOf, rehideIfBanned, restoreListingsOf } from '../../banHide.js';
 import { Expo } from 'expo-server-sdk';
 import { authLimiter } from '../../limits.js';
 import { getBrandsWithCounts, invalidateBrandsCache, isBrand, brandNames } from '../../brands.js';
@@ -346,7 +347,7 @@ r.get('/users', requireAdmin, (req, res) => {
   // for every comparison — pointless work that a typo or fuzz call
   // can trigger.
   const q = req.query.q ? String(req.query.q).slice(0, 64) : '';
-  let sql = 'SELECT id, phone, display_name, governorate, city, rating_avg, rating_count, verified, created_at FROM users';
+  let sql = 'SELECT id, phone, display_name, governorate, city, rating_avg, rating_count, verified, suspended_at, created_at FROM users';
   const params = [];
   if (q) {
     sql += ' WHERE phone LIKE ? OR display_name LIKE ?';
@@ -354,7 +355,13 @@ r.get('/users', requireAdmin, (req, res) => {
     params.push(like, like);
   }
   sql += ' ORDER BY created_at DESC LIMIT 200';
-  const rows = db.prepare(sql).all(...params).map((u) => ({ ...u, verified: !!u.verified }));
+  const rows = db.prepare(sql).all(...params).map((u) => ({
+    ...u, verified: !!u.verified,
+    // The dashboard reads suspended_at, the operator app reads `suspended`.
+    // Neither was sent until 30 Dec 2026, so both always offered to ban and
+    // a ban could not be lifted from the users list.
+    suspended: !!u.suspended_at,
+  }));
   res.json(rows);
 });
 
@@ -668,6 +675,12 @@ r.patch('/listings/:id(\\d+)', requireAdmin, (req, res) => {
   fields.push('updated_at=?'); params.push(now());
   params.push(listing.id);
   db.prepare(`UPDATE phone_listings SET ${fields.join(', ')} WHERE id=?`).run(...params);
+  if (has('status') && b.status !== listing.status) {
+    // An operator's status replaces the one the ban was keeping. Set live
+    // while the seller is banned, it waits for the unban like the rest.
+    forgetBanHide(listing.id);
+    rehideIfBanned(listing.id);
+  }
 
   const updated = db.prepare(`
     SELECT l.*, u.display_name AS seller_name, u.phone AS seller_phone
@@ -799,8 +812,8 @@ r.patch('/listings/remove-batch', requireAdmin, (req, res) => {
   const t = now();
   const placeholders = ids.map(() => '?').join(',');
   const stmt = db.prepare(
-    `UPDATE phone_listings SET status='removed', updated_at=?
-     WHERE id IN (${placeholders}) AND status != 'removed'`,
+    `UPDATE phone_listings SET status='removed', ban_hidden_status=NULL, updated_at=?
+     WHERE id IN (${placeholders}) AND (status != 'removed' OR ban_hidden_status IS NOT NULL)`,
   );
   const result = db.transaction(() => stmt.run(t, ...ids))();
   res.json({ ok: true, removed: result.changes });
@@ -860,7 +873,7 @@ r.patch('/listings/:id(\\d+)/remove', requireAdmin, (req, res) => {
   // Return 404 when the listing doesn't exist so the admin UI doesn't
   // silently 200 on probes or fat-finger IDs. Matches the
   // /users/:id/verify pattern above.
-  const r2 = db.prepare("UPDATE phone_listings SET status='removed', updated_at=? WHERE id=?")
+  const r2 = db.prepare("UPDATE phone_listings SET status='removed', ban_hidden_status=NULL, updated_at=? WHERE id=?")
     .run(now(), req.params.id);
   if (r2.changes === 0) return res.status(404).json({ error: 'not_found' });
   res.json({ ok: true });
@@ -894,6 +907,8 @@ function personCard(id) {
     reports_made: one('SELECT COUNT(*) AS n FROM reports WHERE reporter_id=@uid'),
     reports_made_dismissed: one("SELECT COUNT(*) AS n FROM reports WHERE reporter_id=@uid AND status='dismissed'"),
     active_listings: one("SELECT COUNT(*) AS n FROM phone_listings WHERE seller_id=@uid AND status IN ('active','reserved')"),
+    // Down only because of the ban; back when it is lifted.
+    ban_hidden_listings: one('SELECT COUNT(*) AS n FROM phone_listings WHERE seller_id=@uid AND ban_hidden_status IS NOT NULL'),
     total_listings: one('SELECT COUNT(*) AS n FROM phone_listings WHERE seller_id=@uid'),
     sold_listings: one("SELECT COUNT(*) AS n FROM phone_listings WHERE seller_id=@uid AND status='sold'"),
     protected: protectedAccount(u),
@@ -902,7 +917,7 @@ function personCard(id) {
 
 // The thin card a post is shown as wherever it is mentioned.
 const POST_STRIP_SQL = `
-  SELECT l.id, l.brand, l.model, l.storage, l.asking_price, l.status, l.seller_id, l.created_at,
+  SELECT l.id, l.brand, l.model, l.storage, l.asking_price, l.status, l.ban_hidden_status, l.seller_id, l.created_at,
          (SELECT image_path FROM listing_images
            WHERE listing_id = l.id ORDER BY position ASC, id ASC LIMIT 1) AS cover_image
     FROM phone_listings l WHERE l.id=?`;
@@ -918,7 +933,7 @@ r.get('/listings/:id(\\d+)', requireAdmin, (req, res) => {
   const l = db.prepare(`
     SELECT id, seller_id, brand, model, storage, color, condition, battery_health, warranty_status,
            accessories_json, condition_details_json, asking_price, price_mode, price_on_request,
-           governorate, city, description, status, review_hold, is_draft, product_type,
+           governorate, city, description, status, review_hold, ban_hidden_status, is_draft, product_type,
            contact_phone, contact_whatsapp, video_path, sold_at, featured_until,
            created_at, updated_at, expires_at
       FROM phone_listings WHERE id=?`).get(req.params.id);
@@ -1493,7 +1508,8 @@ r.delete('/brands/:id(\\d+)', requireAdmin, (req, res) => {
 // Ban / unban. With { suspended: true|false } it SETS the state, so a double
 // click from the chat review cannot ban and then unban; with no body it
 // toggles, as the Users page has always called it. A suspended account is
-// refused by requireAuth (403 user_suspended) on every app request.
+// refused by requireAuth (403 user_suspended) on every app request, and its
+// posts are hidden until the ban is lifted (banHide.js).
 // The business's own accounts — the house storefront and the hidden price
 // shop — answer customers and carry the catalogue. Banning one by mistake
 // from a chat review would take the store offline, so it is refused here,
@@ -1511,11 +1527,17 @@ r.patch('/users/:id(\\d+)/suspend', requireAdmin, (req, res) => {
   if (!u) return res.status(404).json({ error: 'not_found' });
   const want = typeof req.body?.suspended === 'boolean' ? req.body.suspended : !u.suspended_at;
   if (want && protectedAccount(u)) return res.status(400).json({ error: 'protected_account' });
-  const next = want ? (u.suspended_at || now()) : null;
-  db.prepare('UPDATE users SET suspended_at=? WHERE id=?').run(next, id);
+  const t = now();
+  const next = want ? (u.suspended_at || t) : null;
+  // One transaction: a ban whose posts stayed up, or an unban whose posts
+  // stayed down, is the state nobody would think to look for.
+  const listings = db.transaction(() => {
+    db.prepare('UPDATE users SET suspended_at=? WHERE id=?').run(next, id);
+    return want ? hideListingsOf(id, t) : restoreListingsOf(id, t);
+  })();
   audit('admin', req.admin?.id ?? null, next ? 'user.suspend' : 'user.unsuspend', { kind: 'user', id },
-    { from: req.body?.from || null });
-  res.json({ id, suspended_at: next });
+    { from: req.body?.from || null, listings });
+  res.json({ id, suspended_at: next, listings_hidden: want ? listings : 0, listings_restored: want ? 0 : listings });
 });
 
 // ─── overview / KPI dashboard ────────────────────────────────────────

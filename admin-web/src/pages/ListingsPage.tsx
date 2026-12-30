@@ -52,6 +52,8 @@ interface Listing {
   model: string;
   asking_price: number;
   status: string;
+  // Set while the listing is hidden with its banned seller.
+  ban_hidden_status?: string | null;
   governorate: string;
   city: string | null;
   seller_name: string;
@@ -458,7 +460,7 @@ export function ListingsPage() {
                 <td>{r.asking_price.toLocaleString()}</td>
                 <td>{r.governorate}{r.city ? ` · ${r.city}` : ''}</td>
                 <td>
-                  <span className="pill open">{r.status}</span>
+                  <span className="pill open">{r.ban_hidden_status ? 'hidden: seller banned' : r.status}</span>
                   {r.featured_until && r.featured_until > Date.now() ? (
                     <div style={{ fontSize: 10, color: '#f59e0b', marginTop: 2 }}>
                       ★ {r.feature_tier || 'featured'} → {new Date(r.featured_until).toLocaleDateString()}

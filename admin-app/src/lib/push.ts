@@ -13,8 +13,8 @@ import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { api } from '../api/client';
-import type { AdminPushKind } from './pushKinds';
-export { KIND_LABEL, type AdminPushKind } from './pushKinds';
+import type { AdminPushKind, PushData } from './pushKinds';
+export { KIND_LABEL, type AdminPushKind, type PushData } from './pushKinds';
 
 /** Foreground behaviour: an operator looking at the app still wants the alert. */
 Notifications.setNotificationHandler({
@@ -135,9 +135,10 @@ export async function setMutedKinds(muted: AdminPushKind[]): Promise<AdminPushKi
 }
 
 /** A notification was tapped, cold start included. Returns the unsubscribe. */
-export function onPushTap(cb: (kind?: string) => void): () => void {
+export function onPushTap(cb: (kind?: string, data?: PushData) => void): () => void {
   const sub = Notifications.addNotificationResponseReceivedListener((res) => {
-    cb((res.notification.request.content.data as any)?.kind);
+    const data = res.notification.request.content.data as any;
+    cb(data?.kind, data);
   });
   return () => sub.remove();
 }

@@ -17,7 +17,7 @@ import { ScreenHeader, Card, Action, ActionRow, ListState, Meta } from '../compo
 import { Fact, PersonCard, PostDate, ReportLine, SectionTitle, Tag, abs, type Person, type ReportRow } from '../components/moderation';
 import { dateTimeOf } from '../lib/dates';
 import {
-  CONFIDENCE_AR, DEFECT_AR, LISTING_STATUS_AR, VERDICT_AR,
+  CONFIDENCE_AR, DEFECT_AR, VERDICT_AR, listingStatusAr,
   conditionAr, conditionDetailRows, governorateAr, type Defect,
 } from '../lib/labels';
 import { Alert } from '../lib/alert';
@@ -32,7 +32,7 @@ type PostData = {
     accessories: string[]; condition_details: Record<string, string>;
     asking_price: number; price_mode: string | null; price_on_request: number | null;
     governorate: string; city: string | null; description: string | null;
-    status: string; review_hold: number; is_draft: number;
+    status: string; review_hold: number; ban_hidden_status: string | null; is_draft: number;
     contact_phone: string | null; contact_whatsapp: string | null; video_path: string | null;
     sold_at: number | null; created_at: number; updated_at: number; expires_at: number;
   };
@@ -121,8 +121,8 @@ export default function PostScreen({ navigation, route }: any) {
           <Card>
             <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
               <Tag
-                text={l.review_hold ? 'محجوب للمراجعة' : LISTING_STATUS_AR[l.status] || l.status}
-                tone={l.review_hold ? theme.warn : l.status === 'active' ? theme.ok : theme.faint}
+                text={listingStatusAr(l)}
+                tone={l.review_hold || l.ban_hidden_status ? theme.warn : l.status === 'active' ? theme.ok : theme.faint}
               />
               <Text style={{ flex: 1, textAlign: 'left', fontSize: 17, fontWeight: '700', color: theme.accent }}>
                 {l.price_on_request ? 'السعر عند الطلب' : `${iqd(l.asking_price)} د.ع`}

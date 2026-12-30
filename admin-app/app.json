@@ -2,7 +2,7 @@
   "expo": {
     "name": "IQ Admin",
     "slug": "iqmobile-admin",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "orientation": "portrait",
     "scheme": "iqadmin",
     "userInterfaceStyle": "light",
@@ -12,7 +12,7 @@
     ],
     "android": {
       "package": "org.iqmobile.admin",
-      "versionCode": 6,
+      "versionCode": 7,
       "permissions": [
         "POST_NOTIFICATIONS"
       ],

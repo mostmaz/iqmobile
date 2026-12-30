@@ -34,8 +34,9 @@ export function UsersPage() {
 
   async function toggleSuspend(u: User) {
     const action = u.suspended_at ? 'unsuspend' : 'suspend';
-    if (!confirm(`Are you sure you want to ${action} ${u.display_name || u.phone}?`)) return;
-    await api(`/admin/users/${u.id}/suspend`, { method: 'PATCH' });
+    const posts = u.suspended_at ? 'The posts hidden by the ban come back.' : 'Their live posts are hidden too.';
+    if (!confirm(`Are you sure you want to ${action} ${u.display_name || u.phone}? ${posts}`)) return;
+    await api(`/admin/users/${u.id}/suspend`, { method: 'PATCH', body: JSON.stringify({ suspended: !u.suspended_at }) });
     load();
   }
 

@@ -11,6 +11,8 @@
 // that it measures the city's demand rather than your own history. The only
 // per-viewer part is `since` — what you have already looked at.
 
+import { notBanned } from './notBanned.js';
+
 /** The window every count in here is measured over. */
 export const PULSE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -28,7 +30,7 @@ export function requestPulse(db, { governorate = null, since = 0, now = Date.now
   // `expires_at > now` rather than `status='open'`: the expirer is a lazy
   // sweep, so a request whose window has passed can still be sitting at
   // 'open'. Counting it would put a badge on something the feed will not show.
-  const where = `status='open' AND expires_at > ? AND created_at > ?${gov ? ' AND governorate=?' : ''}`;
+  const where = `status='open' AND expires_at > ? AND created_at > ? AND ${notBanned('buyer_id')}${gov ? ' AND governorate=?' : ''}`;
   const args = (extraFrom) => (gov ? [now, extraFrom, gov] : [now, extraFrom]);
 
   const count24h = db.prepare(`SELECT COUNT(*) AS n FROM phone_requests WHERE ${where}`)

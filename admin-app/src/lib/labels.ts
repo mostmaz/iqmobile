@@ -31,6 +31,16 @@ export const LISTING_STATUS_AR: Record<string, string> = {
   active: 'نشط', reserved: 'محجوز', sold: 'مباع', expired: 'منتهي', removed: 'محذوف',
 };
 
+/**
+ * A post's status in words. "removed" alone reads as deleted, but two kinds
+ * are only out of sight: held by the check, and hidden with a banned seller.
+ */
+export function listingStatusAr(l: { status?: string | null; review_hold?: number; ban_hidden_status?: string | null }): string {
+  if (l.ban_hidden_status) return 'مخفي، صاحبه محظور';
+  if (l.review_hold) return 'محجوب للمراجعة';
+  return LISTING_STATUS_AR[l.status || ''] || l.status || '';
+}
+
 export const VERDICT_AR: Record<string, string> = {
   defective: 'عيب مؤكد', suspect: 'مشكوك', clean: 'سليم',
 };

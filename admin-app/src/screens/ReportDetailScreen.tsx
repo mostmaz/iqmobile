@@ -76,7 +76,7 @@ export default function ReportDetailScreen({ navigation, route }: any) {
   const r = data?.report;
   const post = data?.listing;
   // On a chat report the post is only the accused's to lose if it is theirs.
-  const canRemove = !!post && post.status !== 'removed'
+  const canRemove = !!post && (post.status !== 'removed' || !!post.ban_hidden_status)
     && (r?.target_kind === 'listing' || post.seller_id === data?.accused?.id);
   const openReport = (x: ReportRow) => navigation.push('ReportDetail', { id: x.id });
 

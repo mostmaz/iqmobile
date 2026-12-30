@@ -33,6 +33,7 @@ import { requestsAnsweredBy, listingsAnsweringRequest } from '../requestMatch.js
 import { requestPulse } from '../requestPulse.js';
 import { validateOffer, medianListingPrice } from '../offerValidation.js';
 import { budgetVerdict } from '../requestBudget.js';
+import { notBanned } from '../notBanned.js';
 
 const r = Router();
 
@@ -333,7 +334,7 @@ export const BOARD_WINDOW_MS = 10 * 24 * 60 * 60 * 1000;
 r.get('/phone-requests', optionalAuth(), (req, res) => {
   expireStale();
   const params = [];
-  let sql = "SELECT * FROM phone_requests WHERE status='open' AND expires_at > ? AND created_at > ?";
+  let sql = `SELECT * FROM phone_requests WHERE status='open' AND expires_at > ? AND created_at > ? AND ${notBanned('buyer_id')}`;
   params.push(now(), now() - BOARD_WINDOW_MS);
 
   if (req.query.governorate) {

@@ -11,6 +11,8 @@
 // misses would put the seller in front of buyers who asked for something
 // else, which is how a board full of ignored offers starts.
 
+import { notBanned } from './notBanned.js';
+
 // Exact-device leads must also satisfy the requested condition and budget.
 export const CEILING_SLACK = 1;
 
@@ -44,7 +46,7 @@ export function requestsAnsweredBy(db, listing, norm, {
 
   const params = [now, listing.brand, CEILING_SLACK, price, listing.condition || null];
   let sql = `SELECT * FROM phone_requests
-              WHERE status='open' AND expires_at > ?
+              WHERE status='open' AND expires_at > ? AND ${notBanned('buyer_id')}
                 AND brand=? AND (max_price * ?) >= ?
                 AND (condition IS NULL OR condition=?)`;
   if (sameGovernorateOnly) { sql += ' AND governorate=?'; params.push(listing.governorate); }

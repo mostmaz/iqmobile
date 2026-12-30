@@ -1167,6 +1167,16 @@ addColumnIfMissing('phone_listings', 'is_draft INTEGER NOT NULL DEFAULT 0');
 // Approve → status='active', review_hold=0. Reject → stays 'removed',
 // review_hold=0. See listingInspect.js.
 addColumnIfMissing('phone_listings', 'review_hold INTEGER NOT NULL DEFAULT 0');
+// Hidden because its seller is banned: the status it had before, to be put
+// back if the ban is lifted. NULL for every other listing. See banHide.js.
+// The UPDATE settles accounts banned before this column existed, and keeps
+// the rule true whatever a script did: banned means nothing on the market.
+addColumnIfMissing('phone_listings', 'ban_hidden_status TEXT');
+db.prepare(
+  `UPDATE phone_listings SET ban_hidden_status=status, status='removed', updated_at=?
+    WHERE status IN ('active','reserved')
+      AND seller_id IN (SELECT id FROM users WHERE suspended_at IS NOT NULL)`,
+).run(Date.now());
 // Where a listing stands with the AI quality check, for apps that WAIT for
 // the verdict before the listing goes live (≥ 1.0.0; listingInspect.js):
 //   awaiting  = created hidden, photos still arriving

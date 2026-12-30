@@ -16,6 +16,35 @@ import { db } from './db.js';
 
 const expo = new Expo();
 
+// Expo takes a push at once and learns only later whether Google or Apple
+// delivered it. That answer is the receipt.
+const RECEIPT_DELAY_MS = 15 * 60 * 1000;
+
+function forgetDevice(token) {
+  try { db.prepare('DELETE FROM admin_devices WHERE expo_push_token=?').run(token); } catch { /* ignore */ }
+}
+
+/**
+ * Read the receipts of a sent batch: drop the devices that are gone, and log
+ * any other failure. Without this a push that never arrives looks exactly
+ * like one that did.
+ * @param sent  Map of receipt id → device token
+ */
+export async function checkReceipts(sent, client = expo) {
+  for (const ids of client.chunkPushNotificationReceiptIds([...sent.keys()])) {
+    try {
+      const receipts = await client.getPushNotificationReceiptsAsync(ids);
+      for (const [id, r] of Object.entries(receipts)) {
+        if (r.status !== 'error') continue;
+        if (r.details?.error === 'DeviceNotRegistered') forgetDevice(sent.get(id));
+        else console.error('admin push not delivered:', r.details?.error || r.message);
+      }
+    } catch (err) {
+      console.error('admin push receipts error', err.message);
+    }
+  }
+}
+
 /**
  * Notification kinds an admin device can mute. Kept as a whitelist so a
  * typo'd preference silently disables nothing.
@@ -76,14 +105,13 @@ export async function pushToAdmins(kind, title, body, data = {}) {
       const tickets = await expo.sendPushNotificationsAsync(chunk);
       // A DeviceNotRegistered ticket means the app was uninstalled or the
       // token rotated. Drop it now rather than retrying it forever.
+      const sent = new Map();
       tickets.forEach((t, i) => {
-        if (t.status === 'error' && t.details?.error === 'DeviceNotRegistered') {
-          try {
-            db.prepare('DELETE FROM admin_devices WHERE expo_push_token=?')
-              .run(chunk[i].to);
-          } catch { /* ignore */ }
-        }
+        if (t.status === 'ok') sent.set(t.id, chunk[i].to);
+        else if (t.details?.error === 'DeviceNotRegistered') forgetDevice(chunk[i].to);
+        else console.error('admin push refused:', t.details?.error || t.message);
       });
+      if (sent.size) setTimeout(() => checkReceipts(sent), RECEIPT_DELAY_MS).unref();
     } catch (err) {
       console.error('admin push send error', err.message);
     }

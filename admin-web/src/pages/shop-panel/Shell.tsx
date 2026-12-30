@@ -496,7 +496,8 @@ export function ShopLogin({ onAuth, onBack }: { onAuth: () => void; onBack: () =
       setShopToken(r.token);
       onAuth();
     } catch (e2: any) {
-      setErr(e2?.data?.error === 'bad_credentials' ? 'بيانات الدخول غير صحيحة.' : (e2.message || 'فشل الدخول'));
+      setErr(e2?.data?.error === 'bad_credentials' ? 'بيانات الدخول غير صحيحة.'
+        : e2?.data?.error === 'user_suspended' ? 'هذا الحساب موقوف. تواصل مع الدعم.' : (e2.message || 'فشل الدخول'));
     } finally { setBusy(false); }
   }
 

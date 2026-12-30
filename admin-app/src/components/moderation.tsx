@@ -9,7 +9,7 @@ import { theme, fonts, radius, iqd, deviceTitle } from '../theme';
 import { api, API_BASE, ApiError } from '../api/client';
 import { Action, ActionRow, Card, Meta } from './kit';
 import { dateOf, postedLine, timeAgo } from '../lib/dates';
-import { LISTING_STATUS_AR, REASON_AR, REPORT_STATUS_AR, TARGET_AR, governorateAr } from '../lib/labels';
+import { listingStatusAr, REASON_AR, REPORT_STATUS_AR, TARGET_AR, governorateAr } from '../lib/labels';
 import { Alert } from '../lib/alert';
 
 // Upload paths come back relative ("/uploads/…"); the <Image> needs a URL.
@@ -19,6 +19,8 @@ export type Post = {
   id: number; brand: string; model: string; storage?: string | null;
   asking_price: number | null; status: string | null; cover_image?: string | null;
   created_at?: number | null; seller_id?: number;
+  // Set while the post is hidden with its banned seller: the status it had.
+  ban_hidden_status?: string | null;
 };
 
 export type Person = {
@@ -28,6 +30,7 @@ export type Person = {
   rating_avg?: number; rating_count?: number;
   reports_against?: number; reports_made?: number; reports_made_dismissed?: number;
   active_listings?: number; total_listings?: number; sold_listings?: number;
+  ban_hidden_listings?: number;
   // The business's own account (house store, price shop): never bannable.
   protected?: boolean;
 };
@@ -88,7 +91,7 @@ export function PostStrip({ post, onPress }: { post: Post; onPress?: () => void 
         </Text>
         <Text style={{ fontFamily: fonts.ar, fontSize: 11.5, color: theme.subtle, textAlign: 'right', marginTop: 2 }}>
           {post.asking_price ? `${iqd(post.asking_price)} د.ع · ` : ''}#{post.id}
-          {post.status ? ` · ${LISTING_STATUS_AR[post.status] || post.status}` : ''}
+          {post.status ? ` · ${listingStatusAr(post)}` : ''}
         </Text>
         <PostDate ts={post.created_at} />
       </View>
@@ -117,8 +120,8 @@ export function Fact({ label, value, tone }: { label: string; value: string; ton
 /**
  * Someone involved, with what is known about them and a ban button.
  *
- * The confirm says what a ban does NOT do: their live posts stay up, because
- * a ban only stops the account from using the app.
+ * A ban takes their live posts off the market and lifting it puts the same
+ * ones back; both confirms say how many.
  */
 export function PersonCard({ person: p, role, onChanged }: {
   person: Person; role: string; onChanged?: () => void;
@@ -130,6 +133,7 @@ export function PersonCard({ person: p, role, onChanged }: {
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['admin-users'] });
+      qc.invalidateQueries({ queryKey: ['admin-listings'] });
       onChanged?.();
     },
     onError: (e) => Alert.alert('لم يتغيّر شيء', e instanceof ApiError && e.code === 'protected_account'
@@ -141,6 +145,7 @@ export function PersonCard({ person: p, role, onChanged }: {
   }
   const banned = !!p.suspended_at;
   const live = p.active_listings || 0;
+  const hidden = p.ban_hidden_listings || 0;
   const place = [governorateAr(p.governorate), p.city].filter(Boolean).join(' · ');
 
   return (
@@ -169,6 +174,7 @@ export function PersonCard({ person: p, role, onChanged }: {
           value={`${p.reports_made ?? 0}${p.reports_made_dismissed ? ` (${p.reports_made_dismissed} متجاهَلة)` : ''}`}
         />
         <Fact label="إعلاناته" value={`${live} نشط · ${p.sold_listings ?? 0} مباع · ${p.total_listings ?? 0} الكل`} />
+        {hidden ? <Fact label="أخفاها الحظر" value={`${hidden} · ترجع عند رفع الحظر`} tone={theme.warn} /> : null}
         {p.rating_count ? <Fact label="التقييم" value={`${Number(p.rating_avg || 0).toFixed(1)} من 5 (عدد التقييمات ${p.rating_count})`} /> : null}
         {place ? <Fact label="المكان" value={place} /> : null}
         {p.joined_at ? <Fact label="انضم" value={dateOf(p.joined_at)} /> : null}
@@ -189,11 +195,11 @@ export function PersonCard({ person: p, role, onChanged }: {
             tone={banned ? 'neutral' : 'danger'}
             busy={ban.isPending}
             confirm={banned
-              ? { title: 'رفع الحظر؟', body: `${p.name} يستطيع استخدام التطبيق مجدداً.` }
+              ? { title: 'رفع الحظر؟', body: `${p.name} يستطيع استخدام التطبيق مجدداً.${hidden ? ` ترجع إعلاناته المخفية (${hidden}) إلى السوق.` : ''}` }
               : {
                 title: 'حظر الحساب؟',
                 body: `${p.name}: لا رسائل ولا إعلانات جديدة.${live
-                  ? ` إعلاناته النشطة (${live}) تبقى ظاهرة حتى تحذفها.` : ''}`,
+                  ? ` إعلاناته النشطة (${live}) تختفي من السوق، وترجع إذا رفعت الحظر.` : ''}`,
               }}
             onPress={() => ban.mutate(!banned)}
           />

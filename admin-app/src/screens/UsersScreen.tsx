@@ -88,7 +88,9 @@ export default function UsersScreen({ navigation }: any) {
                 label={u.suspended ? 'رفع الإيقاف' : 'إيقاف'}
                 tone={u.suspended ? 'neutral' : 'danger'}
                 busy={suspend.isPending}
-                confirm={u.suspended ? undefined : { title: 'إيقاف الحساب؟', body: `${u.display_name} — لن يتمكن من النشر.` }}
+                confirm={u.suspended
+                  ? { title: 'رفع الإيقاف؟', body: `${u.display_name} — يعود لاستخدام التطبيق، وترجع إعلاناته التي أخفاها الإيقاف.` }
+                  : { title: 'إيقاف الحساب؟', body: `${u.display_name} — لن يتمكن من استخدام التطبيق، وتختفي إعلاناته من السوق.` }}
                 onPress={() => suspend.mutate({ id: u.id, on: !u.suspended })}
               />
             </ActionRow>

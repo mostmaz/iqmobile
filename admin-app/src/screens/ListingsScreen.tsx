@@ -14,6 +14,7 @@ import { api, API_BASE } from '../api/client';
 import { ScreenHeader, SearchBar, ChipRow, Card, Action, ActionRow, ListState, Meta, Title } from '../components/kit';
 import { RecordEditor, type FieldSpec } from '../components/editor';
 import { GOVERNORATES, CONDITIONS, LISTING_STATUSES, STORAGES } from '../lib/constants';
+import { listingStatusAr } from '../lib/labels';
 import { PostDate } from '../components/moderation';
 import { Alert } from '../lib/alert';
 
@@ -59,10 +60,6 @@ const LISTING_FIELDS: FieldSpec[] = [
   { key: 'contact_phone', label: 'هاتف التواصل', type: 'phone' },
   { key: 'contact_whatsapp', label: 'واتساب', type: 'phone' },
 ];
-
-const STATUS_AR: Record<string, string> = {
-  active: 'نشط', reserved: 'محجوز', sold: 'مباع', expired: 'منتهي', removed: 'محذوف',
-};
 
 const FILTERS = [
   { key: 'active', label: 'نشط' },
@@ -183,7 +180,7 @@ export default function ListingsScreen({ navigation }: any) {
                 backgroundColor: l.status === 'active' ? theme.ok : theme.surfaceAlt,
               }}>
                 <Text style={{ fontSize: 10.5, fontWeight: '700', color: l.status === 'active' ? '#fff' : theme.subtle }}>
-                  {STATUS_AR[l.status] || l.status}
+                  {listingStatusAr(l)}
                 </Text>
               </View>
               <Text style={{ flex: 1, textAlign: 'left', fontSize: 14.5, fontWeight: '700', color: theme.accent }}>

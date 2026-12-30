@@ -46,8 +46,8 @@ export function ChatPartiesBar({ parties, reporterId, onChanged }: {
   async function setBan(p: ChatParty, ban: boolean) {
     const who = `${p.name || 'المستخدم'}${p.phone ? ` (${p.phone})` : ''}`;
     if (!confirm(ban
-      ? `حظر ${who}؟\nما يقدر يستخدم التطبيق بعد: لا رسائل ولا إعلانات.`
-      : `إلغاء حظر ${who}؟`)) return;
+      ? `حظر ${who}؟\nما يقدر يستخدم التطبيق بعد: لا رسائل ولا إعلانات. إعلاناته الحالية تختفي من السوق.`
+      : `إلغاء حظر ${who}؟\nترجع إعلاناته اللي أخفاها الحظر.`)) return;
     setBusy(p.id); setErr('');
     try {
       await api(`/admin/users/${p.id}/suspend`, {
