@@ -1174,7 +1174,7 @@ addColumnIfMissing('phone_listings', 'review_hold INTEGER NOT NULL DEFAULT 0');
 addColumnIfMissing('phone_listings', 'ban_hidden_status TEXT');
 db.prepare(
   `UPDATE phone_listings SET ban_hidden_status=status, status='removed', updated_at=?
-    WHERE status IN ('active','reserved')
+    WHERE status IN ('active','reserved','sold','expired')
       AND seller_id IN (SELECT id FROM users WHERE suspended_at IS NOT NULL)`,
 ).run(Date.now());
 // Where a listing stands with the AI quality check, for apps that WAIT for

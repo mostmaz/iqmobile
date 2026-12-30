@@ -62,8 +62,9 @@ r.get('/:id(\\d+)', async (req, res) => {
      WHERE l.id = ?`,
   ).get(req.params.id);
 
-  // Only surface live listings publicly; removed/expired ones 404 politely.
-  if (!l || l.status === 'removed' || l.status === 'expired') return notAvailablePage(res);
+  // Removed ones 404 politely. An expired one opens and says so: a shared link
+  // that answers "not available" reads as a post that was deleted.
+  if (!l || l.status === 'removed') return notAvailablePage(res);
 
   const images = db.prepare(
     'SELECT image_path FROM listing_images WHERE listing_id=? ORDER BY position ASC, id ASC',
@@ -106,7 +107,8 @@ r.get('/:id(\\d+)', async (req, res) => {
 
   const pageUrl = `${SITE_URL}/l/${l.id}`;
   const soldBadge = l.status === 'sold' ? '<span class="sold">تم البيع</span>'
-    : l.status === 'reserved' ? '<span class="sold" style="background:#f59e0b">محجوز</span>' : '';
+    : l.status === 'reserved' ? '<span class="sold" style="background:#f59e0b">محجوز</span>'
+    : l.status === 'expired' ? '<span class="sold" style="background:#6b7280">منتهي</span>' : '';
 
   const specRows = [
     ['الحالة', condAr],
@@ -202,7 +204,7 @@ ${jsonLd(breadcrumbJsonLd([
     </div>
   </div>
   <div class="cta">
-    <p>للتواصل مع البائع، حمّل تطبيق iQ Mobile</p>
+    <p>${l.status === 'expired' ? 'انتهى هذا الإعلان. شوف الأجهزة المتوفرة بتطبيق iQ Mobile' : 'للتواصل مع البائع، حمّل تطبيق iQ Mobile'}</p>
     <div class="stores">
       <a class="btn primary" href="${PLAY_URL}&referrer=listing_${l.id}">Google Play</a>
       <a class="btn dark" href="${APPSTORE_URL}">App Store</a>

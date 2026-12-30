@@ -34,6 +34,7 @@ import { parseConditionDetails, serializeConditionDetails } from '../conditionDe
 // Every valid value, not just the sellable ones — see src/conditions.js.
 import { CONDITIONS } from '../conditions.js';
 import { RANK_TS, rankTs } from '../listingRank.js';
+import { finishedLast, stillShown } from '../listingWindow.js';
 
 const r = Router();
 
@@ -669,8 +670,9 @@ r.get('/', optionalAuth(), (req, res) => {
   //     buyer sorting by price wants phones they can actually buy, not
   //     sold/expired rows wedged between live ones.
   // 'removed' (soft-deleted) is never shown. Sellers see every status in
-  // /listings/mine. "Never expire" mode (default on) ignores the TTL
-  // window; toggle off from admin settings to restore the expires_at filter.
+  // /listings/mine. The window only takes away live rows whose time is up and
+  // that the expirer has not reached yet; finished ones stay, after the live
+  // ones (listingWindow.js). "Never expire" mode ignores the window.
   const neverExpire = getSetting('listings_never_expire') !== '0';
   // available_only: the buyer's opt-out of the sold/expired rows the default
   // feed carries for market context. My Listings has always had status chips
@@ -692,8 +694,8 @@ r.get('/', optionalAuth(), (req, res) => {
   const params = [];
   if (ageCutoff) { where += ' AND l.created_at >= ?'; params.push(ageCutoff); }
   if (!neverExpire) {
-    where += ' AND l.expires_at > ?';
-    params.push(Date.now());
+    where += ` AND ${stillShown('l', 'COALESCE(u.shop_hidden,0)')}`;
+    params.push(nowTs);
   }
   if (brand && isBrand(String(brand))) { where += ' AND l.brand=?'; params.push(brand); }
   if (model) {
@@ -764,7 +766,7 @@ r.get('/', optionalAuth(), (req, res) => {
   const pool = db.prepare(
     `SELECT l.id FROM phone_listings l
      JOIN users u ON u.id = l.seller_id
-     WHERE ${where} AND l.featured_until > ?
+     WHERE ${where} AND l.status IN ('active','reserved') AND l.featured_until > ?
      ORDER BY l.boosted_at DESC, l.id DESC`,
   ).all(...params, nowTs);
   const chosen = [];
@@ -787,7 +789,7 @@ r.get('/', optionalAuth(), (req, res) => {
     SELECT l.* FROM phone_listings l
     JOIN users u ON u.id = l.seller_id
     WHERE ${where}${exclude}
-    ORDER BY (l.stale_since IS NOT NULL) ASC, ${orderBy} LIMIT ? OFFSET ?`;
+    ORDER BY ${finishedLast('l', nowTs)}, (l.stale_since IS NOT NULL) ASC, ${orderBy} LIMIT ? OFFSET ?`;
 
   let rows;
   if (offset === 0) {
@@ -822,11 +824,13 @@ r.get('/', optionalAuth(), (req, res) => {
   // user submits, not per pagination scroll. We record the total match count
   // (separate COUNT over the same filter, not the paginated page size) so the
   // dashboard can surface zero-result searches — real demand with no supply.
+  // Only what is on sale counts: ten expired phones are still no supply.
   if (q && String(q).trim() && offset === 0) {
     let resultCount = null;
     try {
       resultCount = db.prepare(
-        `SELECT COUNT(*) AS n FROM phone_listings l JOIN users u ON u.id = l.seller_id WHERE ${where}`,
+        `SELECT COUNT(*) AS n FROM phone_listings l JOIN users u ON u.id = l.seller_id
+          WHERE ${where} AND l.status IN ('active','reserved')`,
       ).get(...params).n;
     } catch { /* Unknown is not a zero-result search. */ }
     logEvent({

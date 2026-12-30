@@ -910,7 +910,7 @@ function personCard(id) {
     // Down only because of the ban; back when it is lifted.
     ban_hidden_listings: one('SELECT COUNT(*) AS n FROM phone_listings WHERE seller_id=@uid AND ban_hidden_status IS NOT NULL'),
     total_listings: one('SELECT COUNT(*) AS n FROM phone_listings WHERE seller_id=@uid'),
-    sold_listings: one("SELECT COUNT(*) AS n FROM phone_listings WHERE seller_id=@uid AND status='sold'"),
+    sold_listings: one("SELECT COUNT(*) AS n FROM phone_listings WHERE seller_id=@uid AND (status='sold' OR ban_hidden_status='sold')"),
     protected: protectedAccount(u),
   };
 }

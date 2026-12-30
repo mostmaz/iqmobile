@@ -34,6 +34,7 @@ const GOV_AR = {
   Muthanna: 'المثنى', Salahuddin: 'صلاح الدين', Wasit: 'واسط',
 };
 import { CONDITION_AR as COND_AR } from '../conditions.js';
+import { finishedLast, stillShown } from '../listingWindow.js';
 
 const isApproved = (u) => (u.shop_status || 'approved') === 'approved';
 
@@ -180,14 +181,14 @@ r.get('/shop/:id(\\d+)', (req, res) => {
   const neverExpire = getSetting('listings_never_expire') !== '0';
   const statusClause = neverExpire
     ? "status IN ('active','reserved','sold','expired')"
-    : "status IN ('active','reserved','sold','expired') AND expires_at > ?";
+    : `status IN ('active','reserved','sold','expired') AND ${stillShown('', u.shop_hidden ? 1 : 0)}`;
   const nowTs = Date.now();
   // Render the whole catalogue (capped for sanity) rather than a short page:
   // the brand filter below is client-side, and filtering a truncated list
   // would show "Xiaomi 31" then reveal only the handful that made the cut.
   const listings = db.prepare(
     `SELECT * FROM phone_listings WHERE seller_id=? AND ${statusClause}
-      ORDER BY created_at DESC LIMIT 300`,
+      ORDER BY ${finishedLast('', nowTs)}, created_at DESC LIMIT 300`,
   ).all(...(neverExpire ? [u.id] : [u.id, nowTs]));
 
   const imgFor = db.prepare(

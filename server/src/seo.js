@@ -86,6 +86,7 @@ export function listingJsonLd(l, { images = [], sellerName = null } = {}) {
   const priced = Number(l.asking_price) > 1 && !l.price_on_request;
   const availability = l.status === 'sold' ? 'https://schema.org/SoldOut'
     : l.status === 'reserved' ? 'https://schema.org/LimitedAvailability'
+    : l.status === 'expired' ? 'https://schema.org/OutOfStock'
       : 'https://schema.org/InStock';
 
   const product = {

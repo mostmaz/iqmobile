@@ -15,6 +15,7 @@ import { logEvent } from '../eventLog.js';
 import { channelsFor } from '../contactChannels.js';
 import { rankTs } from '../listingRank.js';
 import { contactAllowed, firstViewToday, listRow } from '../scrapeGuard.js';
+import { finishedLast, stillShown } from '../listingWindow.js';
 
 const r = Router();
 
@@ -294,12 +295,11 @@ r.get('/shops/:id(\\d+)', optionalAuth(), (req, res) => {
     logEvent({ type: 'shop_view', shop_id: u.id, user_id: req.user?.id ?? null });
   }
   // Matches the browse feed's default view: sold (مباع) and expired (منتهي)
-  // stay visible with badges. The "never expire" toggle (default on)
-  // controls the TTL window.
+  // stay visible with badges, after the stock on sale (listingWindow.js).
   const neverExpire = getSetting('listings_never_expire') !== '0';
   const statusClause = neverExpire
     ? "status IN ('active','reserved','sold','expired')"
-    : "status IN ('active','reserved','sold','expired') AND expires_at > ?";
+    : `status IN ('active','reserved','sold','expired') AND ${stillShown('', u.shop_hidden ? 1 : 0)}`;
   // 300, not 100. The app derives the shop page's brand filter from THIS array,
   // so a cap below the shop's real inventory silently drops whole brands from
   // the filter: at 100 the 143-listing price shop showed five brands and hid
@@ -310,6 +310,7 @@ r.get('/shops/:id(\\d+)', optionalAuth(), (req, res) => {
     `SELECT * FROM phone_listings
      WHERE seller_id=? AND ${statusClause}
      ORDER BY
+       ${finishedLast('', nowTs)},
        (CASE WHEN stale_since IS NOT NULL THEN 1 ELSE 0 END) ASC,
        (CASE WHEN featured_until > ? THEN 1 ELSE 0 END) DESC,
        ${rankTs()} DESC

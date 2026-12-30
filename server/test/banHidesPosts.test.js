@@ -68,16 +68,17 @@ const row = (id) => db.prepare('SELECT status, ban_hidden_status, review_hold FR
 const ban = (id, on) => call('PATCH', `/admin/users/${id}/suspend`, { suspended: on });
 const tick = () => new Promise((r) => setTimeout(r, 20));
 
-test('a ban hides what is on the market and nothing else, and lifting it restores exactly that', async () => {
+test('a ban hides everything a buyer could see, and lifting it restores exactly that', async () => {
   const s = user(); const other = user();
-  const ids = { active: post(s), reserved: post(s, 'reserved'), sold: post(s, 'sold'), removed: post(s, 'removed') };
+  const ids = { active: post(s), reserved: post(s, 'reserved'), sold: post(s, 'sold'), expired: post(s, 'expired'), removed: post(s, 'removed') };
   const theirs = post(other);
 
   const r = await ban(s, true);
-  assert.equal(r.data.listings_hidden, 2);
+  assert.equal(r.data.listings_hidden, 4);
   assert.deepEqual(row(ids.active), { status: 'removed', ban_hidden_status: 'active', review_hold: 0 });
   assert.equal(row(ids.reserved).ban_hidden_status, 'reserved');
-  assert.equal(row(ids.sold).status, 'sold');
+  assert.equal(row(ids.sold).ban_hidden_status, 'sold');
+  assert.equal(row(ids.expired).ban_hidden_status, 'expired');
   assert.equal(row(ids.removed).ban_hidden_status, null);
   assert.equal(row(theirs).status, 'active');
   assert.equal((await call('GET', `/listings/${ids.active}`, undefined, null)).status, 404);
@@ -87,8 +88,10 @@ test('a ban hides what is on the market and nothing else, and lifting it restore
   assert.equal(row(ids.active).ban_hidden_status, 'active', 'a second ban does not forget the first');
 
   const un = await ban(s, false);
-  assert.equal(un.data.listings_restored, 2);
+  assert.equal(un.data.listings_restored, 4);
   assert.equal(row(ids.active).status, 'active');
+  assert.equal(row(ids.sold).status, 'sold');
+  assert.equal(row(ids.expired).status, 'expired');
   assert.equal(row(ids.reserved).status, 'reserved');
   assert.equal(row(ids.removed).status, 'removed', 'deleted before the ban, still deleted');
   assert.equal((await call('GET', `/listings/${ids.active}`, undefined, null)).status, 200);

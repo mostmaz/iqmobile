@@ -13,7 +13,7 @@ import { logEvent } from './eventLog.js';
 // listing the seller forgot about).
 const DEAL_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 
-// A "last known price" listing is auto-removed once it's been stale this long
+// A "last known price" listing expires once it's been stale this long
 // (~6 months). Long enough that a still-relevant model that briefly vanishes
 // from the lists survives, short enough that truly-dead models don't linger.
 const STALE_MAX_MS = 182 * 24 * 60 * 60 * 1000;
@@ -24,7 +24,7 @@ const STALE_MAX_MS = 182 * 24 * 60 * 60 * 1000;
 // plenty to drain a backlog while staying interactive.
 const TICK_LIMIT = 500;
 
-function tick() {
+export function tick() {
   const now = Date.now();
 
   // "Never expire" mode (default on for now): skip the listing-expiry sweep
@@ -34,7 +34,7 @@ function tick() {
     ? db
       .prepare(
         `SELECT id, seller_id FROM phone_listings
-         WHERE status='active' AND expires_at <= ?
+         WHERE status IN ('active','reserved') AND expires_at <= ?
          LIMIT ?`,
       )
       .all(now, TICK_LIMIT)
@@ -43,13 +43,13 @@ function tick() {
     // Guard against the SELECT-then-UPDATE race: another request (renew,
     // seller-confirm flipping to 'sold', moderation 'removed') could have
     // mutated the row between our SELECT and UPDATE. Only flip rows that
-    // are STILL active so we never clobber a fresh state transition into
+    // are STILL on sale so we never clobber a fresh state transition into
     // 'expired'. .changes lets us skip the SSE emit if the UPDATE didn't
     // actually fire — avoids false "your listing expired" pings.
     const r = db
       .prepare(
         `UPDATE phone_listings SET status='expired', updated_at=?
-         WHERE id=? AND status='active' AND expires_at <= ?`,
+         WHERE id=? AND status IN ('active','reserved') AND expires_at <= ?`,
       )
       .run(now, l.id, now);
     if (r.changes > 0) emitTo(l.seller_id, 'listing.expired', { id: l.id });
@@ -177,10 +177,10 @@ function tick() {
   // ─── stale "last known price" cleanup ────────────────────────────────
   // A price-aggregator device marked stale_since (dropped off every source's
   // price list) shows as "آخر سعر معروف · غير متوفر حالياً" for a grace
-  // window, then is soft-removed so the market view doesn't carry phones that
-  // have been unavailable for half a year.
+  // window, then expires like any other listing. Nothing here deletes one:
+  // that is for its seller or an operator.
   db.prepare(
-    `UPDATE phone_listings SET status='removed', updated_at=?
+    `UPDATE phone_listings SET status='expired', updated_at=?
      WHERE status='active' AND stale_since IS NOT NULL AND stale_since <= ?`,
   ).run(now, now - STALE_MAX_MS);
 }
