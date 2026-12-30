@@ -7,12 +7,17 @@
 // setTimeout, or every call throws immediately on a missing global.
 
 import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 
 const extra = (Constants.expoConfig?.extra || {}) as Record<string, string>;
 
-export const API_BASE = __DEV__
-  ? (extra.apiBaseUrlDev || 'http://10.0.2.2:4000')
-  : (extra.apiBaseUrl || 'https://api.iqmobile.org');
+// The browser build is served by the API itself, so it talks to whichever host
+// it was opened from: no CORS, and iqmobile.org and api.iqmobile.org both work.
+export const API_BASE = Platform.OS === 'web'
+  ? (__DEV__ ? 'http://localhost:4000' : window.location.origin)
+  : __DEV__
+    ? (extra.apiBaseUrlDev || 'http://10.0.2.2:4000')
+    : (extra.apiBaseUrl || 'https://api.iqmobile.org');
 
 const DEFAULT_TIMEOUT_MS = 15000;
 

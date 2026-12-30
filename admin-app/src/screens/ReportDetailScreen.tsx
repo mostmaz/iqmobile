@@ -6,7 +6,7 @@
 // fixed bar so it is never off screen.
 
 import React from 'react';
-import { View, Text, ScrollView, RefreshControl, Alert } from 'react-native';
+import { View, Text, ScrollView, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { theme, fonts, deviceTitle } from '../theme';
@@ -18,6 +18,7 @@ import {
 import { Bubble } from './ChatThreadScreen';
 import { dateTimeOf, timeAgo } from '../lib/dates';
 import { REASON_AR, REASON_CHECK_AR, REPORT_STATUS_AR } from '../lib/labels';
+import { Alert } from '../lib/alert';
 
 type Detail = {
   report: ReportRow;

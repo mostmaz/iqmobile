@@ -6,10 +6,12 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
-import * as Notifications from 'expo-notifications';
 
 import { theme } from './src/theme';
 import { AuthProvider, useAuth } from './src/lib/auth';
+import { AlertHost } from './src/lib/alert';
+import { linking } from './src/lib/linking';
+import { onPushTap, onPushReceived } from './src/lib/push';
 import LoginScreen from './src/screens/LoginScreen';
 import QueueScreen from './src/screens/QueueScreen';
 import OrdersScreen from './src/screens/OrdersScreen';
@@ -48,6 +50,13 @@ function Tabs() {
         tabBarInactiveTintColor: theme.faint,
         tabBarLabelStyle: { fontSize: 12 },
         tabBarIcon: () => null,
+        // The empty icon still takes its room, and a browser has no bottom inset
+        // to give it: the label ended up half outside the bar.
+        ...(Platform.OS === 'web' ? {
+          tabBarIconStyle: { display: 'none' as const },
+          tabBarLabelPosition: 'beside-icon' as const,
+          tabBarLabelStyle: { fontSize: 13, marginStart: 0, marginEnd: 0 },
+        } : null),
         tabBarLabel: route.name === 'QueueTab' ? 'المهام' : 'كل الأقسام',
       })}
     >
@@ -100,26 +109,19 @@ function Root() {
 
   // A notification tapped from a cold start arrives before the navigator is
   // mounted, so it is held and replayed once we know where to send it.
-  useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener((res) => {
-      const kind = (res.notification.request.content.data as any)?.kind;
-      const route = routeFor(kind);
-      if (!route) return;
-      if (navRef.isReady()) navRef.navigate(route as never);
-      else pending.current = route;
-    });
-    return () => sub.remove();
-  }, []);
+  useEffect(() => onPushTap((kind) => {
+    const route = routeFor(kind);
+    if (!route) return;
+    if (navRef.isReady()) navRef.navigate(route as never);
+    else pending.current = route;
+  }), []);
 
-  useEffect(() => {
-    // Any push means something changed server-side; drop the cached counts
-    // so the queue is right the moment it is looked at.
-    const sub = Notifications.addNotificationReceivedListener(() => {
-      qc.invalidateQueries({ queryKey: ['work-queue'] });
-      qc.invalidateQueries({ queryKey: ['admin-orders'] });
-    });
-    return () => sub.remove();
-  }, []);
+  // Any push means something changed server-side; drop the cached counts
+  // so the queue is right the moment it is looked at.
+  useEffect(() => onPushReceived(() => {
+    qc.invalidateQueries({ queryKey: ['work-queue'] });
+    qc.invalidateQueries({ queryKey: ['admin-orders'] });
+  }), []);
 
   if (!ready) {
     return (
@@ -135,6 +137,8 @@ function Root() {
     <NavigationContainer
       ref={navRef}
       theme={navTheme}
+      linking={linking}
+      documentTitle={{ formatter: () => 'IQ Admin' }}
       onReady={() => {
         if (pending.current && navRef.isReady()) {
           navRef.navigate(pending.current as never);
@@ -180,6 +184,7 @@ export default function App() {
         <AuthProvider>
           <StatusBar style="light" />
           <Root />
+          <AlertHost />
         </AuthProvider>
       </QueryClientProvider>
     </SafeAreaProvider>

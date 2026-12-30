@@ -8,14 +8,15 @@
 
 import React, { useState } from 'react';
 import {
-  View, Text, FlatList, RefreshControl, Modal, TextInput,
-  TouchableOpacity, ScrollView, Alert, Linking,
+  View, Text, FlatList, RefreshControl, Modal, TextInput, TouchableOpacity, ScrollView,
+  Linking,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { theme, fonts, radius } from '../theme';
 import { api } from '../api/client';
 import { ScreenHeader, ChipRow, Card, Action, ActionRow, ListState, Meta, Title } from '../components/kit';
+import { Alert } from '../lib/alert';
 
 type ReviewShop = {
   id: number; shop_name: string | null; display_name?: string | null;

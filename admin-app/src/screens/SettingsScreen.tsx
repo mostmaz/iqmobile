@@ -7,14 +7,16 @@
 // warning.
 
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, Switch, TextInput, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, ScrollView, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { theme, fonts, radius } from '../theme';
 import { api } from '../api/client';
 import { ScreenHeader } from '../components/kit';
 import { useAuth } from '../lib/auth';
-import { setMutedKinds, KIND_LABEL, getPushToken, lastPushError, type AdminPushKind } from '../lib/push';
+import { setMutedKinds, KIND_LABEL, getPushToken, lastPushError, PUSH_SUPPORTED, type AdminPushKind } from '../lib/push';
+import { Alert } from '../lib/alert';
+import { Switch } from '../components/Switch';
 
 type Settings = {
   listing_ttl_days: number;
@@ -100,38 +102,48 @@ export default function SettingsScreen({ navigation }: any) {
         keyboardShouldPersistTaps="handled"
       >
         <Section label="التنبيهات على هذا الجهاز" />
-        <View style={{
-          backgroundColor: pushState.ok ? theme.surface : 'rgba(228,100,63,0.10)',
-          borderRadius: radius.lg, borderWidth: 1,
-          borderColor: pushState.ok ? theme.line : theme.accent,
-          paddingHorizontal: 14, paddingVertical: 11, marginBottom: 8,
-        }}>
-          <Text style={{
-            fontFamily: fonts.arBold, fontSize: 13,
-            color: pushState.ok ? theme.ok : theme.accent, textAlign: 'right',
-          }}>
-            {pushState.ok ? 'هذا الجهاز يستقبل الإشعارات' : 'هذا الجهاز لا يستقبل الإشعارات'}
+        {/* Nothing to mute in a browser: notifications go to phones, and each
+            phone keeps its own mutes. */}
+        {!PUSH_SUPPORTED ? (
+          <Text style={{ fontFamily: fonts.ar, fontSize: 13, color: theme.subtle, textAlign: 'right', lineHeight: 21 }}>
+            الإشعارات تصل إلى تطبيق الهاتف فقط، وكتمها يتم من إعدادات التطبيق على الهاتف نفسه.
           </Text>
-          <Text style={{
-            fontFamily: fonts.ar, fontSize: 11.5, color: theme.subtle,
-            textAlign: 'right', marginTop: 4, lineHeight: 17,
-          }}>
-            {pushState.detail}
-          </Text>
-        </View>
-        <Group>
-          {(Object.keys(KIND_LABEL) as AdminPushKind[]).map((k, i) => (
-            <Row key={k} first={i === 0} label={KIND_LABEL[k]} hint={muted.includes(k) ? 'مكتوم' : 'مُفعّل'}>
-              <Switch
-                value={!muted.includes(k)}
-                onValueChange={() => toggleKind(k)}
-                disabled={savingKind === k}
-                trackColor={{ true: theme.accent, false: theme.surfaceAlt }}
-                thumbColor="#fff"
-              />
-            </Row>
-          ))}
-        </Group>
+        ) : (
+          <>
+            <View style={{
+              backgroundColor: pushState.ok ? theme.surface : 'rgba(228,100,63,0.10)',
+              borderRadius: radius.lg, borderWidth: 1,
+              borderColor: pushState.ok ? theme.line : theme.accent,
+              paddingHorizontal: 14, paddingVertical: 11, marginBottom: 8,
+            }}>
+              <Text style={{
+                fontFamily: fonts.arBold, fontSize: 13,
+                color: pushState.ok ? theme.ok : theme.accent, textAlign: 'right',
+              }}>
+                {pushState.ok ? 'هذا الجهاز يستقبل الإشعارات' : 'هذا الجهاز لا يستقبل الإشعارات'}
+              </Text>
+              <Text style={{
+                fontFamily: fonts.ar, fontSize: 11.5, color: theme.subtle,
+                textAlign: 'right', marginTop: 4, lineHeight: 17,
+              }}>
+                {pushState.detail}
+              </Text>
+            </View>
+            <Group>
+              {(Object.keys(KIND_LABEL) as AdminPushKind[]).map((k, i) => (
+                <Row key={k} first={i === 0} label={KIND_LABEL[k]} hint={muted.includes(k) ? 'مكتوم' : 'مُفعّل'}>
+                  <Switch
+                    value={!muted.includes(k)}
+                    onValueChange={() => toggleKind(k)}
+                    disabled={savingKind === k}
+                    trackColor={{ true: theme.accent, false: theme.surfaceAlt }}
+                    thumbColor="#fff"
+                  />
+                </Row>
+              ))}
+            </Group>
+          </>
+        )}
 
         {isLoading ? (
           <View style={{ paddingVertical: 40, alignItems: 'center' }}><ActivityIndicator color={theme.accent} /></View>

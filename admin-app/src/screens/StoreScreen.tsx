@@ -6,13 +6,17 @@
 // same job seen from four angles.
 
 import React, { useState } from 'react';
-import { View, Text, FlatList, ScrollView, RefreshControl, Modal, TextInput, TouchableOpacity, Alert, Linking } from 'react-native';
+import {
+  View, Text, FlatList, ScrollView, RefreshControl, Modal, TextInput, TouchableOpacity,
+  Linking,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { theme, fonts, radius, iqd, deviceTitle } from '../theme';
 import { api } from '../api/client';
 import { ScreenHeader, ChipRow, Card, Action, ActionRow, ListState, Meta, Title, SearchBar } from '../components/kit';
 import { PostDate } from '../components/moderation';
+import { Alert } from '../lib/alert';
 
 type Shop = { id: number; shop_name: string | null; display_name: string; shop_orders_enabled: number };
 type Item = {

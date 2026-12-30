@@ -5,13 +5,14 @@
 // only lives on a desktop someone opens twice a week.
 
 import React from 'react';
-import { View, Text, FlatList, RefreshControl, Alert } from 'react-native';
+import { View, Text, FlatList, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { theme, iqd, deviceTitle } from '../theme';
 import { api } from '../api/client';
 import { ScreenHeader, Card, Action, ActionRow, ListState, Meta, Title } from '../components/kit';
 import { PostDate } from '../components/moderation';
+import { Alert } from '../lib/alert';
 
 type Req = {
   id: number; listing_id: number; tier?: string | null;

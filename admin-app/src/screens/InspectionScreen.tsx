@@ -7,7 +7,9 @@
 // whole post, where the same decision can be made.
 
 import React from 'react';
-import { View, Text, FlatList, RefreshControl, Image, ScrollView, Alert, Dimensions, TouchableOpacity } from 'react-native';
+import {
+  View, Text, FlatList, RefreshControl, Image, ScrollView, TouchableOpacity,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { theme, fonts, radius, iqd, deviceTitle } from '../theme';
@@ -16,6 +18,8 @@ import { ScreenHeader, Card, Action, ActionRow, ListState, Meta, Title } from '.
 import { PostDate } from '../components/moderation';
 import { DefectList } from './PostScreen';
 import { VERDICT_AR, governorateAr, type Defect } from '../lib/labels';
+import { Alert } from '../lib/alert';
+import { useAppSize } from '../lib/layout';
 
 type Row = {
   id: number; listing_id: number; verdict: string; status: string;
@@ -25,10 +29,9 @@ type Row = {
   defects: Defect[]; images: string[]; listing_created_at: number;
 };
 
-const W = Dimensions.get('window').width;
-
 export default function InspectionScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
+  const { width: W } = useAppSize();
   const qc = useQueryClient();
 
   const { data, isLoading, isRefetching, refetch, isError, error } = useQuery({

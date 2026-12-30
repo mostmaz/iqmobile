@@ -10,8 +10,7 @@
 
 import React, { useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, FlatList, Image,
-  ScrollView, ActivityIndicator, Alert,
+  View, Text, TextInput, TouchableOpacity, FlatList, Image, ScrollView, ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
@@ -20,6 +19,7 @@ import { api, API_BASE } from '../api/client';
 import { ScreenHeader, SearchBar } from '../components/kit';
 import { PostDate } from '../components/moderation';
 import { postedLine } from '../lib/dates';
+import { Alert } from '../lib/alert';
 
 type Listing = {
   id: number; brand: string; model: string; asking_price: number;

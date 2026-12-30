@@ -13,6 +13,8 @@ import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { api } from '../api/client';
+import type { AdminPushKind } from './pushKinds';
+export { KIND_LABEL, type AdminPushKind } from './pushKinds';
 
 /** Foreground behaviour: an operator looking at the app still wants the alert. */
 Notifications.setNotificationHandler({
@@ -24,21 +26,8 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export type AdminPushKind =
-  | 'order.new' | 'video.new' | 'listing.new' | 'listing.review' | 'shop.new'
-  | 'report.new' | 'device.suggested' | 'feature.requested' | 'sticker.request';
-
-export const KIND_LABEL: Record<AdminPushKind, string> = {
-  'order.new': 'طلب جديد',
-  'video.new': 'فيديو بانتظار الموافقة',
-  'listing.new': 'إعلان جديد',
-  'listing.review': 'إعلان محجوب بانتظار المراجعة',
-  'shop.new': 'متجر جديد',
-  'report.new': 'بلاغ جديد',
-  'device.suggested': 'جهاز مقترح',
-  'feature.requested': 'طلب ترويج',
-  'sticker.request': 'ملصق QR',
-};
+/** False in the browser build (push.web.ts), which cannot receive any. */
+export const PUSH_SUPPORTED = true;
 
 let cachedToken: string | null = null;
 let lastError: string | null = null;
@@ -143,4 +132,18 @@ export async function setMutedKinds(muted: AdminPushKind[]): Promise<AdminPushKi
     body: JSON.stringify({ expo_push_token: t, muted_kinds: muted }),
   });
   return r.muted_kinds || [];
+}
+
+/** A notification was tapped, cold start included. Returns the unsubscribe. */
+export function onPushTap(cb: (kind?: string) => void): () => void {
+  const sub = Notifications.addNotificationResponseReceivedListener((res) => {
+    cb((res.notification.request.content.data as any)?.kind);
+  });
+  return () => sub.remove();
+}
+
+/** A notification arrived while the app is open. Returns the unsubscribe. */
+export function onPushReceived(cb: () => void): () => void {
+  const sub = Notifications.addNotificationReceivedListener(() => cb());
+  return () => sub.remove();
 }

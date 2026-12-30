@@ -6,7 +6,7 @@
 // is room to see what you are changing.
 
 import React, { useState } from 'react';
-import { View, Text, Image, FlatList, RefreshControl, Modal, TextInput, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, Image, FlatList, RefreshControl, Modal, TextInput, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { theme, fonts, radius, iqd, deviceTitle } from '../theme';
@@ -15,6 +15,7 @@ import { ScreenHeader, SearchBar, ChipRow, Card, Action, ActionRow, ListState, M
 import { RecordEditor, type FieldSpec } from '../components/editor';
 import { GOVERNORATES, CONDITIONS, LISTING_STATUSES, STORAGES } from '../lib/constants';
 import { PostDate } from '../components/moderation';
+import { Alert } from '../lib/alert';
 
 type Listing = {
   id: number; brand: string; model: string; asking_price: number;

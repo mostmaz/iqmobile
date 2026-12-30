@@ -1,0 +1,15 @@
+{
+  "name": "IQ Admin",
+  "short_name": "IQ Admin",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#131316",
+  "theme_color": "#131316",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    { "src": "/app-icon.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any" }
+  ]
+}

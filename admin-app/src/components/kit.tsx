@@ -7,12 +7,11 @@
 // destructive. So it lives here once.
 
 import React from 'react';
-import {
-  View, Text, TextInput, TouchableOpacity, ActivityIndicator, Alert,
-} from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme, fonts, radius } from '../theme';
 import { errorMessage } from '../api/client';
+import { Alert } from '../lib/alert';
 
 export function ScreenHeader({
   title, subtitle, onBack, right,

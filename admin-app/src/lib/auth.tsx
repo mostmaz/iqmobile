@@ -1,15 +1,14 @@
 // Admin session.
 //
-// The token is the only thing persisted, in SecureStore rather than
-// AsyncStorage — it is a full-privilege credential for the whole
-// marketplace, and a device backup should not carry it in the clear.
+// The token is the only thing persisted (see storage.ts for where): it is a
+// full-privilege credential for the whole marketplace.
 //
 // The username and password themselves are never stored anywhere: they go
 // straight from the login field into one request and are dropped.
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import * as SecureStore from 'expo-secure-store';
 import { api, setToken } from '../api/client';
+import { storage } from './storage';
 import { registerDevice, unregisterDevice, type AdminPushKind } from './push';
 
 const KEY = 'iq_admin_token';
@@ -42,7 +41,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
-        const t = await SecureStore.getItemAsync(KEY);
+        const t = await storage.get(KEY);
         if (t) {
           setToken(t);
           // Only a 401 means the token is actually dead. A timeout or a
@@ -58,11 +57,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           } catch (e: any) {
             if (e?.status === 401) {
               setToken(null);
-              await SecureStore.deleteItemAsync(KEY);
+              await storage.remove(KEY);
             } else {
               // Keep the session. Screens surface their own retry, and the
               // next successful call confirms the token is still good.
-              const cached = await SecureStore.getItemAsync(ADMIN_KEY).catch(() => null);
+              const cached = await storage.get(ADMIN_KEY).catch(() => null);
               setAdmin(cached ? JSON.parse(cached) : { id: 0, username: '' });
             }
           }
@@ -79,8 +78,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({ username, password }),
     });
     setToken(r.token);
-    await SecureStore.setItemAsync(KEY, r.token);
-    await SecureStore.setItemAsync(ADMIN_KEY, JSON.stringify(r.admin)).catch(() => {});
+    await storage.set(KEY, r.token);
+    await storage.set(ADMIN_KEY, JSON.stringify(r.admin)).catch(() => {});
     setAdmin(r.admin);
     // Registration failing must not fail the login itself.
     registerDevice().then(setMuted).catch(() => {});
@@ -90,8 +89,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Unregister BEFORE dropping the token — the delete call needs it.
     await unregisterDevice();
     setToken(null);
-    await SecureStore.deleteItemAsync(KEY).catch(() => {});
-    await SecureStore.deleteItemAsync(ADMIN_KEY).catch(() => {});
+    await storage.remove(KEY).catch(() => {});
+    await storage.remove(ADMIN_KEY).catch(() => {});
     setAdmin(null);
     setMuted([]);
   }, []);

@@ -5,9 +5,9 @@
 // that most need looking at — held, deleted, expired — have no page there.
 // For a live one there is still a button to see it as buyers do.
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  View, Text, Image, ScrollView, Modal, TouchableOpacity, RefreshControl, Linking, Alert, useWindowDimensions,
+  View, Text, Image, ScrollView, Modal, TouchableOpacity, RefreshControl, Linking, Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -20,6 +20,8 @@ import {
   CONFIDENCE_AR, DEFECT_AR, LISTING_STATUS_AR, VERDICT_AR,
   conditionAr, conditionDetailRows, governorateAr, type Defect,
 } from '../lib/labels';
+import { Alert } from '../lib/alert';
+import { useAppSize } from '../lib/layout';
 
 const PUBLIC_PAGE = 'https://api.iqmobile.org/l/';
 
@@ -46,7 +48,7 @@ type PostData = {
 
 export default function PostScreen({ navigation, route }: any) {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width } = useAppSize();
   const qc = useQueryClient();
   const id = Number(route?.params?.id);
   // Set when opened from الفحص: the decision can be made here, with the whole
@@ -239,25 +241,50 @@ export function DefectList({ defects }: { defects?: Defect[] }) {
   );
 }
 
-/** Full-screen photos, swiped. Pinch zoom comes from the browser button. */
+/**
+ * Full-screen photos, swiped. Pinch zoom comes from the browser button. In a
+ * browser there are also arrows, on screen and on the keyboard: a mouse
+ * cannot swipe.
+ */
 export function PhotoViewer({ paths, start, onClose }: {
   paths: string[]; start: number | null; onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useAppSize();
   const [page, setPage] = useState<number | null>(null);
+  const scroller = useRef<ScrollView>(null);
   const at = page ?? start ?? 0;
   const close = () => { setPage(null); onClose(); };
+  const web = Platform.OS === 'web';
+  const go = (i: number, animated = true) => {
+    if (i >= 0 && i < paths.length) scroller.current?.scrollTo({ x: i * width, animated });
+  };
+
+  useEffect(() => {
+    if (!web || start === null) return;
+    const onKey = (e: any) => {
+      if (e.key === 'ArrowRight') go(at + 1);
+      if (e.key === 'ArrowLeft') go(at - 1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   return (
     <Modal visible={start !== null} transparent={false} animationType="fade" onRequestClose={close} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: '#000' }}>
         <ScrollView
+          ref={scroller}
           horizontal
           pagingEnabled
           showsHorizontalScrollIndicator={false}
           contentOffset={{ x: (start ?? 0) * width, y: 0 }}
           onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
+          // The browser knows neither contentOffset nor momentum events: it is
+          // moved to the first photo once laid out, and follows plain scrolling.
+          onLayout={web ? () => go(start ?? 0, false) : undefined}
+          onScroll={web ? (e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width)) : undefined}
+          scrollEventThrottle={16}
         >
           {paths.map((p, i) => (
             <Image key={i} source={{ uri: abs(p) }} style={{ width, height }} resizeMode="contain" />
@@ -271,16 +298,26 @@ export function PhotoViewer({ paths, start, onClose }: {
           <Text style={{ color: '#fff', fontSize: 13 }}>{at + 1} / {paths.length}</Text>
           <ViewerButton label="تكبير" onPress={() => paths[at] && Linking.openURL(abs(paths[at])).catch(() => {})} />
         </View>
+        {web && paths.length > 1 ? (
+          <View style={{
+            position: 'absolute', left: 14, right: 14, bottom: insets.bottom + 18,
+            flexDirection: 'row', justifyContent: 'space-between',
+          }}>
+            <ViewerButton label="‹" name="الصورة السابقة" onPress={() => go(at - 1)} />
+            <ViewerButton label="›" name="الصورة التالية" onPress={() => go(at + 1)} />
+          </View>
+        ) : null}
       </View>
     </Modal>
   );
 }
 
-function ViewerButton({ label, onPress }: { label: string; onPress: () => void }) {
+function ViewerButton({ label, name, onPress }: { label: string; name?: string; onPress: () => void }) {
   return (
     <TouchableOpacity
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityLabel={name}
       hitSlop={8}
       style={{ paddingHorizontal: 16, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: 'rgba(40,40,46,0.9)' }}
     >

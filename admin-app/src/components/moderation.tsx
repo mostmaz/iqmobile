@@ -3,13 +3,14 @@
 // date — wherever it is mentioned.
 
 import React from 'react';
-import { View, Text, Image, TouchableOpacity, Linking, Alert } from 'react-native';
+import { View, Text, Image, TouchableOpacity, Linking } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { theme, fonts, radius, iqd, deviceTitle } from '../theme';
 import { api, API_BASE, ApiError } from '../api/client';
 import { Action, ActionRow, Card, Meta } from './kit';
 import { dateOf, postedLine, timeAgo } from '../lib/dates';
 import { LISTING_STATUS_AR, REASON_AR, REPORT_STATUS_AR, TARGET_AR, governorateAr } from '../lib/labels';
+import { Alert } from '../lib/alert';
 
 // Upload paths come back relative ("/uploads/…"); the <Image> needs a URL.
 export const abs = (p: string) => (p.startsWith('http') ? p : `${API_BASE}${p}`);

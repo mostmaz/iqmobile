@@ -286,43 +286,46 @@ app.use('/', shopAdminRoutes);     // merchant panel: /shop-admin/*
 app.use('/', storefrontRoutes);    // mounts /storefront/:id, /products, /product
 app.use('/admin', adminRoutes);
 
-// Admin dashboard SPA — served from the same Express process at
-// /dashboard/*. The Vite build outputs to admin-web/dist relative to
-// the repo root; resolve that path from this file's CWD (server/) so
-// gradle/pm2 cwd quirks don't break it.
+// Browser apps served from the same Express process: the admin dashboard at
+// /dashboard and the operator app (admin-app's web build) at /admin-app. Both
+// are committed builds outside server/; resolve them from this file's CWD
+// (server/) so pm2 cwd quirks don't break it.
 //
-// NOTE: the deploy action only triggers on server/** changes, so a
-// dashboard-only commit (new admin-web/dist) won't ship until a server
-// change rides along. To deploy a dashboard-only update, either touch a
-// server file or run the workflow manually from the Actions tab.
-const ADMIN_WEB_DIST = path.resolve('./../admin-web/dist');
-if (fs.existsSync(ADMIN_WEB_DIST)) {
-  // Vite fingerprints every asset (index-__-5vRPf.js), so an asset URL can
-  // never change contents — cache it for a year. index.html is the opposite:
-  // it names the current hashes, so it must never be cached or a deploy stays
-  // invisible until the browser's copy lapses. The old blanket `maxAge: 1h`
-  // got both wrong, and had the operator re-downloading the whole bundle
-  // every hour.
-  app.use('/dashboard', express.static(ADMIN_WEB_DIST, {
+// NOTE: a new build only deploys if its folder is listed under `paths` in
+// .github/workflows/deploy.yml.
+function mountBrowserApp(base, dist) {
+  if (!fs.existsSync(dist)) {
+    console.log(`[iqmobile] ${base} not built (${dist} missing) — 404s until built`);
+    return;
+  }
+  // The bundlers fingerprint every asset (index-__-5vRPf.js), so an asset URL
+  // can never change contents — cache it for a year. index.html is the
+  // opposite: it names the current hashes, so it must never be cached or a
+  // deploy stays invisible until the browser's copy lapses. The old blanket
+  // `maxAge: 1h` got both wrong, and had the operator re-downloading the
+  // whole bundle every hour. The manifest has a fixed name, so same as the page.
+  app.use(base, (_req, res, next) => {
+    // Nothing works without an admin login, but neither belongs in a search.
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    next();
+  }, express.static(dist, {
     maxAge: '1y',
     immutable: true,
     index: false,
     setHeaders(res, filePath) {
-      if (filePath.endsWith('index.html')) {
-        res.setHeader('Cache-Control', 'no-cache');
-      }
+      if (/\.(html|webmanifest)$/.test(filePath)) res.setHeader('Cache-Control', 'no-cache');
     },
   }));
-  // SPA fallback: every /dashboard/* path serves index.html so deep
-  // links / browser refresh on a sub-route both work.
-  app.get('/dashboard/*', (_req, res) => {
+  // SPA fallback: every path under the base serves index.html so deep links
+  // and a browser refresh on an inner screen both work.
+  app.get(`${base}/*`, (_req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
-    res.sendFile(path.join(ADMIN_WEB_DIST, 'index.html'));
+    res.sendFile(path.join(dist, 'index.html'));
   });
-  console.log('[iqmobile] admin dashboard mounted at /dashboard');
-} else {
-  console.log('[iqmobile] admin dashboard not built (admin-web/dist missing) — /dashboard 404s until built');
+  console.log(`[iqmobile] ${base} mounted`);
 }
+mountBrowserApp('/dashboard', path.resolve('./../admin-web/dist'));
+mountBrowserApp('/admin-app', path.resolve('./../admin-app/web-dist'));
 
 // Sentry's Express handler must come AFTER all routes + BEFORE our
 // catch-all. It captures any error that the app threw before bubbling

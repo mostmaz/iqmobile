@@ -8,11 +8,11 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, Modal, ScrollView, Switch, ActivityIndicator,
-  FlatList,
+  View, Text, TextInput, TouchableOpacity, Modal, ScrollView, ActivityIndicator, FlatList,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme, fonts, radius } from '../theme';
+import { Switch } from './Switch';
 
 export type FieldSpec = {
   key: string;

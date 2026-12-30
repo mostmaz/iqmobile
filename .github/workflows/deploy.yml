@@ -1,7 +1,8 @@
 # Auto-deploy the server to the DigitalOcean droplet on every push to main.
 #
 # Trigger conditions:
-#   - any push to main that touches server/, the built dashboard, or this
+#   - any push to main that touches server/, the built dashboard, the
+#     operator app's browser build (admin-app/web-dist, same reason), or this
 #     workflow file. Mobile-only changes are skipped (no need to restart
 #     the API for a UI tweak).
 #
@@ -24,6 +25,7 @@ on:
     paths:
       - 'server/**'
       - 'admin-web/dist/**'
+      - 'admin-app/web-dist/**'
       - '.github/workflows/deploy.yml'
       - 'scripts/deploy-remote.sh'
   workflow_dispatch:

@@ -4,3 +4,7 @@ dist/
 android/
 ios/
 *.log
+
+# The browser build is committed (a push deploys it), including the icons
+# Expo files under a folder called node_modules.
+!web-dist/assets/node_modules/

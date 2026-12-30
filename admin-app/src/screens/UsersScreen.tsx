@@ -5,12 +5,13 @@
 // whole screen.
 
 import React, { useState } from 'react';
-import { View, Text, FlatList, RefreshControl, Linking, Alert } from 'react-native';
+import { View, Text, FlatList, RefreshControl, Linking } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { theme, radius } from '../theme';
 import { api } from '../api/client';
 import { ScreenHeader, SearchBar, Card, Action, ActionRow, ListState, Meta, Title } from '../components/kit';
+import { Alert } from '../lib/alert';
 
 type User = {
   id: number; phone: string | null; display_name: string;

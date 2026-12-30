@@ -5,13 +5,14 @@
 // on a phone; together they are the rest of the dashboard.
 
 import React, { useState } from 'react';
-import { View, Text, FlatList, ScrollView, RefreshControl, Alert } from 'react-native';
+import { View, Text, FlatList, ScrollView, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { theme, fonts, radius, iqd, deviceTitle } from '../theme';
 import { api } from '../api/client';
 import { ScreenHeader, ChipRow, Card, Action, ActionRow, ListState, Meta, Title } from '../components/kit';
 import { PostDate } from '../components/moderation';
+import { Alert } from '../lib/alert';
 
 const TABS = [
   { key: 'banners', label: 'البانرات' },

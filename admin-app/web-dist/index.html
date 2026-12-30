@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ar">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#131316" />
+    <title>IQ Admin</title>
+    <link rel="manifest" href="/admin-app/manifest.webmanifest" />
+    <link rel="icon" href="/app-icon.png" />
+    <link rel="apple-touch-icon" href="/app-icon.png" />
+    <style id="expo-reset">
+      html, body { height: 100%; }
+      html { background: #0B0B0D; }
+      #root { display: flex; height: 100%; flex: 1; }
+      /* The app is drawn as on a phone: one column, centred on a wide window.
+         The transform is what keeps dialogs and the photo viewer inside it —
+         they are position:fixed, and a transformed body becomes their frame. */
+      body {
+        margin: 0 auto; max-width: 480px; overflow: hidden;
+        background: #131316; transform: translateZ(0); color-scheme: dark;
+      }
+      @media (min-width: 520px) { body { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09); } }
+      input, textarea { outline-color: #E4643F; }
+      /* An empty field has no text to take its direction from, so the browser
+         lays the Arabic hint out left to right and its dots land in front. */
+      input:placeholder-shown, textarea:placeholder-shown { direction: rtl; }
+    </style>
+  </head>
+  <body>
+    <noscript>فعّل JavaScript لتشغيل لوحة الإدارة.</noscript>
+    <div id="root"></div>
+  <script src="/admin-app/_expo/static/js/web/index-98cd217976bf48ced04c35d8706ca4c7.js" defer></script>
+</body>
+</html>

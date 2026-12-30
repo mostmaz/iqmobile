@@ -6,13 +6,14 @@
 // invisible to every buyer searching the proper name.
 
 import React, { useState } from 'react';
-import { View, Text, FlatList, RefreshControl, Modal, TextInput, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, FlatList, RefreshControl, Modal, TextInput, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { theme, fonts, radius, iqd, deviceTitle } from '../theme';
 import { api } from '../api/client';
 import { ScreenHeader, ChipRow, Card, Action, ActionRow, ListState, Meta, Title, SearchBar } from '../components/kit';
 import { PostDate } from '../components/moderation';
+import { Alert } from '../lib/alert';
 
 type NameRow = {
   id: number; brand: string; model: string; asking_price: number; status: string;

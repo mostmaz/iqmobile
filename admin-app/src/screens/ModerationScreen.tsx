@@ -5,7 +5,7 @@
 // screen with a switch, not two entries buried in a menu.
 
 import React, { useState } from 'react';
-import { View, Text, FlatList, RefreshControl, Alert, TextInput, TouchableOpacity } from 'react-native';
+import { View, Text, FlatList, RefreshControl, TextInput, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { theme, fonts, radius, deviceTitle } from '../theme';
@@ -15,6 +15,7 @@ import { PickerSheet } from '../components/editor';
 import { PostStrip, type Post } from '../components/moderation';
 import { dateTimeOf, timeAgo } from '../lib/dates';
 import { REASON_AR, TARGET_AR } from '../lib/labels';
+import { Alert } from '../lib/alert';
 
 type Report = {
   id: number; listing_id: number | null; reason: string; detail: string | null;

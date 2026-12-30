@@ -7,14 +7,13 @@
 // dashboard where there is room for it.
 
 import React, { useCallback, useState } from 'react';
-import {
-  View, Text, FlatList, TouchableOpacity, RefreshControl,
-  ActivityIndicator, Linking, Alert,
-} from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, RefreshControl, ActivityIndicator, Linking } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { theme, fonts, radius, iqd } from '../theme';
 import { api } from '../api/client';
+import { Alert } from '../lib/alert';
+import { ScreenHeader } from '../components/kit';
 
 type OrderItem = { id: number; brand: string; model: string; qty: number };
 type Order = {
@@ -57,7 +56,7 @@ const FILTERS: { key: string; label: string }[] = [
   { key: '', label: 'الكل' },
 ];
 
-export default function OrdersScreen() {
+export default function OrdersScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
   const [status, setStatus] = useState('pending');
@@ -89,13 +88,8 @@ export default function OrdersScreen() {
   const orders = data?.orders || [];
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: insets.top }}>
-      <Text style={{
-        fontFamily: fonts.arBold, fontSize: 19, fontWeight: '700', color: theme.ink,
-        textAlign: 'right', paddingHorizontal: 18, paddingTop: 12, paddingBottom: 10,
-      }}>
-        الطلبات
-      </Text>
+    <View style={{ flex: 1, backgroundColor: theme.bg }}>
+      <ScreenHeader title="الطلبات" onBack={() => navigation.goBack()} />
 
       <View style={{ flexDirection: 'row-reverse', gap: 7, paddingHorizontal: 16, paddingBottom: 10 }}>
         {FILTERS.map((f) => {
