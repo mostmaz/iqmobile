@@ -197,9 +197,8 @@ r.get('/shop/:id(\\d+)', (req, res) => {
 
   const name = u.shop_name || u.display_name;
   const locality = [govAr(u.governorate), u.city].filter(Boolean).join(' - ');
-  const count = db.prepare(
-    "SELECT COUNT(*) AS n FROM phone_listings WHERE seller_id=? AND status IN ('active','reserved','sold','expired')",
-  ).get(u.id).n;
+  // What the page shows, so the two never disagree.
+  const count = listings.length;
   const logo = u.shop_image_path || u.profile_image_path;
   const cover = logo ? PUBLIC_BASE + logo : (listings.length && imgFor.get(listings[0].id)
     ? PUBLIC_BASE + imgFor.get(listings[0].id).image_path : '');

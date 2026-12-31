@@ -176,9 +176,12 @@ test('a price sheet imported into a catalogue creates items with the catalogue t
 
 test('a shop page carries the whole price book, not the first 300', async () => {
   user(1004, { type: 'shop', hidden: 1 });
+  post(1004, 'expired', 90);
   db.transaction(() => { for (let i = 0; i < 450; i++) post(1004, 'active', 2, { model: `Model ${i}` }); })();
   assert.equal((await get('/shops/1004')).data.listings.length, 450);
-  assert.equal((await get('/shop/1004')).data.match(/class="card"/g).length, 450);
+  const web = (await get('/shop/1004')).data;
+  assert.equal(web.match(/class="card"/g).length, 450);
+  assert.match(web, /450 إعلان/, 'the count is what the page shows, without lapsed prices');
 });
 
 test('a price nobody has quoted for half a year expires, it is not deleted', () => {
