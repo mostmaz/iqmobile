@@ -152,6 +152,7 @@ export function newPriceFor(listing) {
   const rows = db.prepare(
     `SELECT id, brand, model, storage, asking_price FROM phone_listings
       WHERE seller_id IN (${ph}) AND condition='new' AND status IN ('active','reserved')
+        AND stale_since IS NULL -- a last-known price is not what new costs today
         AND brand = ?`,
   ).all(...shops, listing.brand);
   if (!rows.length) return null;

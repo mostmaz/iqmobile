@@ -163,7 +163,7 @@ function sync(target) {
       journal.updated.push({ shop: target.id, listing_id: hit.id, from: hit.asking_price, to: r.price,
         device: `${r.brand} ${r.model} ${r.storage || ''}`.trim() });
       if (apply) {
-        db.prepare('UPDATE phone_listings SET asking_price=?, updated_at=?, expires_at=? WHERE id=?')
+        db.prepare('UPDATE phone_listings SET asking_price=?, stale_since=NULL, updated_at=?, expires_at=? WHERE id=?')
           .run(r.price, t, t + ttl, hit.id);
       }
       updated++;

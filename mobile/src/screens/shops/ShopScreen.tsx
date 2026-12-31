@@ -579,6 +579,18 @@ function GridCard({ listing, onPress, onAddToCart }: { listing: any; onPress: ()
         {cover ? (
           <Img source={{ uri: fullImageUrl(cover) }} contentFit="cover" style={{ width: '100%', height: '100%' }} />
         ) : null}
+        {/* Same badge as ListingCard: the price shop keeps devices no shop
+            sells any more, and their price must not pass for today's. */}
+        {listing.stale_since ? (
+          <View style={{
+            position: 'absolute', top: 8, right: 8, backgroundColor: theme.subtle,
+            paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999,
+          }}>
+            <Text maxFontSizeMultiplier={FONT_SCALE_TIGHT} style={{ color: '#fff', fontFamily: fonts.arBold, fontSize: 10 }}>
+              آخر سعر معروف
+            </Text>
+          </View>
+        ) : null}
       </View>
       <View style={{ paddingTop: 9, paddingHorizontal: 10, paddingBottom: 11 }}>
         <Text numberOfLines={1} style={{ fontFamily: fonts.arBold, fontSize: 13, color: theme.ink, textAlign: 'right' }}>

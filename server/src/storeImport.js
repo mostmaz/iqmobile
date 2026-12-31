@@ -135,7 +135,7 @@ export function applyImport(plan, shopId) {
   const t = now();
   const TTL_MS = ttlMsFor(shopId);
   const upd = db.prepare(
-    'UPDATE phone_listings SET asking_price=?, price_on_request=0, updated_at=? WHERE id=?',
+    'UPDATE phone_listings SET asking_price=?, stale_since=NULL, price_on_request=0, updated_at=? WHERE id=?',
   );
   const ins = db.prepare(`
     INSERT INTO phone_listings(

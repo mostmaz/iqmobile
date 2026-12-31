@@ -85,7 +85,8 @@ r.get('/:id(\\d+)', async (req, res) => {
   // chat preview.
   const statusAr = l.status === 'sold' ? 'تم البيع'
     : l.status === 'reserved' ? 'محجوز'
-    : l.status === 'expired' ? 'انتهى الإعلان' : '';
+    : l.status === 'expired' ? 'انتهى الإعلان'
+    : l.stale_since ? 'آخر سعر معروف' : '';
   const statusPrefix = statusAr ? `[${statusAr}] ` : '';
   // A call-for-price listing carries a sentinel asking_price of 1; printing
   // it as a price is the same bug #9 fixed in the app.
@@ -108,7 +109,8 @@ r.get('/:id(\\d+)', async (req, res) => {
   const pageUrl = `${SITE_URL}/l/${l.id}`;
   const soldBadge = l.status === 'sold' ? '<span class="sold">تم البيع</span>'
     : l.status === 'reserved' ? '<span class="sold" style="background:#f59e0b">محجوز</span>'
-    : l.status === 'expired' ? '<span class="sold" style="background:#6b7280">منتهي</span>' : '';
+    : l.status === 'expired' ? '<span class="sold" style="background:#6b7280">منتهي</span>'
+    : l.stale_since ? '<span class="sold" style="background:#6b7280">آخر سعر معروف</span>' : '';
 
   const specRows = [
     ['الحالة', condAr],

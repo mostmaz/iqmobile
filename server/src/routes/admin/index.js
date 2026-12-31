@@ -539,7 +539,8 @@ r.patch('/listings/:id(\\d+)', requireAdmin, (req, res) => {
     if (!Number.isFinite(price) || price <= 0) return res.status(400).json({ error: 'bad_price' });
     // Deliberately unscaled — an admin edit is the tool used to FIX a
     // wrongly-corrected price, so it has to be able to write any value.
-    fields.push('asking_price=?'); params.push(price);
+    // A price somebody just typed is today's, no longer the last known one.
+    fields.push('asking_price=?', 'stale_since=NULL'); params.push(price);
   }
   if (has('governorate')) {
     const gov = normalizeGovernorate(b.governorate);

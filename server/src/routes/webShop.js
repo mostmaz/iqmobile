@@ -188,7 +188,7 @@ r.get('/shop/:id(\\d+)', (req, res) => {
   // would show "Xiaomi 31" then reveal only the handful that made the cut.
   const listings = db.prepare(
     `SELECT * FROM phone_listings WHERE seller_id=? AND ${statusClause}
-      ORDER BY ${finishedLast('', nowTs)}, created_at DESC LIMIT ${SHOP_PAGE_MAX}`,
+      ORDER BY ${finishedLast('', nowTs)}, (stale_since IS NOT NULL) ASC, created_at DESC LIMIT ${SHOP_PAGE_MAX}`,
   ).all(...(neverExpire ? [u.id] : [u.id, nowTs]));
 
   const imgFor = db.prepare(
@@ -210,7 +210,8 @@ r.get('/shop/:id(\\d+)', (req, res) => {
     const src = im ? PUBLIC_BASE + im.image_path : '';
     const badge = l.status === 'sold' ? '<span class="badge sold">مباع</span>'
       : l.status === 'reserved' ? '<span class="badge res">محجوز</span>'
-      : l.status === 'expired' ? '<span class="badge exp">منتهي</span>' : '';
+      : l.status === 'expired' ? '<span class="badge exp">منتهي</span>'
+      : l.stale_since ? '<span class="badge exp">آخر سعر معروف</span>' : '';
     // data-q is the pre-lowercased haystack the search box matches against, so
     // the filter never has to read text out of the DOM on every keystroke.
     const hay = `${l.brand || ''} ${l.model || ''} ${l.storage || ''}`.toLowerCase();
