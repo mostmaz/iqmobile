@@ -34,7 +34,7 @@ const GOV_AR = {
   Muthanna: 'المثنى', Salahuddin: 'صلاح الدين', Wasit: 'واسط',
 };
 import { CONDITION_AR as COND_AR } from '../conditions.js';
-import { finishedLast, stillShown } from '../listingWindow.js';
+import { SHOP_PAGE_MAX, finishedLast, stillShown } from '../listingWindow.js';
 
 const isApproved = (u) => (u.shop_status || 'approved') === 'approved';
 
@@ -188,7 +188,7 @@ r.get('/shop/:id(\\d+)', (req, res) => {
   // would show "Xiaomi 31" then reveal only the handful that made the cut.
   const listings = db.prepare(
     `SELECT * FROM phone_listings WHERE seller_id=? AND ${statusClause}
-      ORDER BY ${finishedLast('', nowTs)}, created_at DESC LIMIT 300`,
+      ORDER BY ${finishedLast('', nowTs)}, created_at DESC LIMIT ${SHOP_PAGE_MAX}`,
   ).all(...(neverExpire ? [u.id] : [u.id, nowTs]));
 
   const imgFor = db.prepare(

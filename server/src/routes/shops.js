@@ -15,7 +15,7 @@ import { logEvent } from '../eventLog.js';
 import { channelsFor } from '../contactChannels.js';
 import { rankTs } from '../listingRank.js';
 import { contactAllowed, firstViewToday, listRow } from '../scrapeGuard.js';
-import { finishedLast, stillShown } from '../listingWindow.js';
+import { SHOP_PAGE_MAX, finishedLast, stillShown } from '../listingWindow.js';
 
 const r = Router();
 
@@ -300,12 +300,11 @@ r.get('/shops/:id(\\d+)', optionalAuth(), (req, res) => {
   const statusClause = neverExpire
     ? "status IN ('active','reserved','sold','expired')"
     : `status IN ('active','reserved','sold','expired') AND ${stillShown('', u.shop_hidden ? 1 : 0)}`;
-  // 300, not 100. The app derives the shop page's brand filter from THIS array,
+  // SHOP_PAGE_MAX is far above any shop on purpose. The app derives the shop page's brand filter from THIS array,
   // so a cap below the shop's real inventory silently drops whole brands from
   // the filter: at 100 the 143-listing price shop showed five brands and hid
   // Honor, Infinix and Apple entirely, because all of their rows fell in the
-  // truncated tail. It also contradicted the "143 إعلان" header. Matches the
-  // web shop page's limit.
+  // truncated tail. It also contradicted the "143 إعلان" header.
   const listings = db.prepare(
     `SELECT * FROM phone_listings
      WHERE seller_id=? AND ${statusClause}
@@ -314,7 +313,7 @@ r.get('/shops/:id(\\d+)', optionalAuth(), (req, res) => {
        (CASE WHEN stale_since IS NOT NULL THEN 1 ELSE 0 END) ASC,
        (CASE WHEN featured_until > ? THEN 1 ELSE 0 END) DESC,
        ${rankTs()} DESC
-     LIMIT 300`,
+     LIMIT ${SHOP_PAGE_MAX}`,
   ).all(...(neverExpire ? [u.id, nowTs] : [u.id, nowTs, nowTs]));
   // The shop's own numbers count against the same daily budget as a
   // listing's (scrapeGuard.js); over it, the page loads without them.

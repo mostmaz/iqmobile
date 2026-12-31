@@ -174,6 +174,13 @@ test('a price sheet imported into a catalogue creates items with the catalogue t
   assert.equal(made.expires_at - made.created_at, 548 * DAY);
 });
 
+test('a shop page carries the whole price book, not the first 300', async () => {
+  user(1004, { type: 'shop', hidden: 1 });
+  db.transaction(() => { for (let i = 0; i < 450; i++) post(1004, 'active', 2, { model: `Model ${i}` }); })();
+  assert.equal((await get('/shops/1004')).data.listings.length, 450);
+  assert.equal((await get('/shop/1004')).data.match(/class="card"/g).length, 450);
+});
+
 test('a price nobody has quoted for half a year expires, it is not deleted', () => {
   const id = post(1003, 'active', 200, { stale: NOW - 183 * DAY, expires: NOW + 100 * DAY });
   tick();

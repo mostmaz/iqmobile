@@ -10,6 +10,13 @@
 // Hidden shops are the exception: the price book and the store are
 // catalogues, and a lapsed row there is an old price, not somebody's phone.
 
+/**
+ * How many listings a shop page carries. The app and the web page build their
+ * brand filter from this one array, so a cap under a shop's real stock hides
+ * whole brands. The price book holds about 440 devices.
+ */
+export const SHOP_PAGE_MAX = 1000;
+
 const dot = (alias) => (alias ? `${alias}.` : '');
 
 /**
